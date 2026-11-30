@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="bn">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#1D4ED8" />
+    <meta name="description" content="Restaurant OS — অর্ডার, রান্নাঘর, বিল ও বিক্রির হিসাব" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <title>Restaurant OS</title>
+    <style>
+      /* Splash while the app shell loads (no inline scripts: CSP script-src 'self') */
+      #boot { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 14px;
+        background: #f3f5fa; font-family: system-ui, sans-serif; color: #1d4ed8; }
+      #boot .logo { width: 72px; height: 72px; border-radius: 22px; background: #1d4ed8; box-shadow: 0 12px 28px rgba(29, 78, 216, .3); }
+      #root:not(:empty) + #boot { display: none; }
+      @media (prefers-color-scheme: dark) { #boot { background: #0b0f17; } }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <div id="boot" aria-hidden="true"><div class="logo"></div><strong>Restaurant OS</strong></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

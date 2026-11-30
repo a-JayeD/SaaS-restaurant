@@ -1,0 +1,82 @@
+// Toasts / snackbars (§4.2): glass, above the action bar, 4 s (8 s with an action), aria-live announced.
+import { create } from 'zustand';
+import { CheckCircle, Info, WarningCircle, XCircle } from '@phosphor-icons/react';
+import { L, pair, useI18n, type Vars } from '@/i18n/i18n';
+import type { MessageKey } from '@/i18n/messages';
+import { AppError, toAppError } from '@/lib/errors';
+import { play } from '@/lib/audio';
+import { haptic } from '@/lib/device';
+
+type Tone = 'success' | 'error' | 'info' | 'warning';
+type ToastItem = {
+  id: number;
+  tone: Tone;
+  bn: string;
+  en: string;
+  action?: { label: MessageKey; run: () => void };
+  ttl: number;
+};
+type ToastState = { items: ToastItem[]; push: (t: Omit<ToastItem, 'id'>) => number; dismiss: (id: number) => void };
+
+let seq = 0;
+export const useToasts = create<ToastState>((set) => ({
+  items: [],
+  push: (t) => {
+    const id = ++seq;
+    set((s) => ({ items: [...s.items.slice(-2), { ...t, id }] }));
+    setTimeout(() => set((s) => ({ items: s.items.filter((x) => x.id !== id) })), t.ttl);
+    return id;
+  },
+  dismiss: (id) => set((s) => ({ items: s.items.filter((x) => x.id !== id) })),
+}));
+
+export const toast = {
+  show(key: MessageKey, tone: Tone = 'success', vars?: Vars, action?: ToastItem['action']) {
+    const p = pair(key, vars);
+    return useToasts.getState().push({ tone, bn: p.bn, en: p.en, action, ttl: action ? 8000 : 4000 });
+  },
+  success: (key: MessageKey, vars?: Vars) => toast.show(key, 'success', vars),
+  info: (key: MessageKey, vars?: Vars) => toast.show(key, 'info', vars),
+  /** Show a coded error from the catalog (never a raw code). */
+  error(e: unknown, action?: ToastItem['action']) {
+    const err = e instanceof AppError ? e : toAppError(e);
+    const key = (`err_${err.code}` as MessageKey);
+    const vars: Vars = { name: String(err.detail?.name ?? ''), n: String(err.detail?.count ?? '') };
+    play('error');
+    haptic.error();
+    const p = pair(key, vars);
+    const known = !p.bn.startsWith('err_');
+    return useToasts.getState().push({ tone: 'error', bn: known ? p.bn : pair('err_UNKNOWN').bn, en: known ? p.en : pair('err_UNKNOWN').en, action, ttl: action ? 8000 : 5000 });
+  },
+};
+
+const ICON = { success: CheckCircle, error: XCircle, info: Info, warning: WarningCircle } as const;
+const COLOR = { success: 'text-ok', error: 'text-bad', info: 'text-info', warning: 'text-warn' } as const;
+
+export function ToastHost() {
+  const items = useToasts((s) => s.items);
+  const dismiss = useToasts((s) => s.dismiss);
+  const { mode, digits } = useI18n();
+  return (
+    <div className="pointer-events-none fixed inset-x-0 z-[60] flex flex-col items-center gap-2 px-3" style={{ bottom: 'calc(96px + var(--safe-bottom))' }}>
+      {items.map((t) => {
+        const Icon = ICON[t.tone];
+        return (
+          <div key={t.id} role={t.tone === 'error' ? 'alert' : 'status'} aria-live={t.tone === 'error' ? 'assertive' : 'polite'}
+            className="glass pointer-events-auto fade-in flex w-full max-w-md items-center gap-3 rounded-2xl px-4 py-3">
+            <Icon size={28} weight="fill" className={COLOR[t.tone]} aria-hidden />
+            <div className="min-w-0 flex-1 leading-tight">
+              {mode !== 'en' && <div lang="bn" className="font-semibold">{digits(t.bn)}</div>}
+              {mode !== 'bn' && <div lang="en" className={mode === 'en' ? 'font-semibold' : 'text-[13px] text-ink-2'}>{t.en}</div>}
+            </div>
+            {t.action && (
+              <button className="btn btn-neutral min-h-11 px-3 text-[15px]" onClick={() => { t.action!.run(); dismiss(t.id); }}>
+                <L k={t.action.label} />
+              </button>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}

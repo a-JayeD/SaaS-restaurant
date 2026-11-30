@@ -1,0 +1,90 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Secret scan (gitleaks)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - name: Identifier domain matches between frontend and Edge Functions
+        run: npm run check:identifier-domain
+        env:
+          VITE_AUTH_IDENTIFIER_DOMAIN: ${{ vars.AUTH_IDENTIFIER_DOMAIN || 'auth.restaurant-os.local' }}
+          AUTH_IDENTIFIER_DOMAIN: ${{ vars.AUTH_IDENTIFIER_DOMAIN || 'auth.restaurant-os.local' }}
+      - name: Database tests (real PostgreSQL 17 + all migrations + RLS/RPC/concurrency suites)
+        run: npm run test:db
+      - name: Build (staff app + public menu) with bundle budgets
+        run: npm run build
+        env:
+          VITE_SUPABASE_URL: https://example.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: ci-placeholder-publishable-key
+          VITE_AUTH_IDENTIFIER_DOMAIN: auth.restaurant-os.local
+          VITE_APP_ORIGIN: https://app.example.com
+      - name: Browser tests with the API mocked (smoke, 4 viewports, resilience/PWA)
+        run: |
+          npx playwright install --with-deps chromium
+          npx playwright test
+      - name: No secret keys in the browser bundle
+        run: |
+          # Real key material only: sb_secret_ keys, or a JWT whose payload carries role=service_role (3 base64 alignments).
+          # (supabase-js itself contains the literal prefix 'sb_secret_' in its key-format check, so match key characters.)
+          if grep -rEl 'sb_secret_[A-Za-z0-9_-]{20,}|c2VydmljZV9yb2xl|NlcnZpY2Vfcm9sZ|zZXJ2aWNlX3JvbG' dist/; then
+            echo "Secret key pattern found in dist/"; exit 1; fi
+
+  e2e:
+    # Runs the browser suite against `supabase start` (Docker is available on GitHub runners).
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: checks
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - run: supabase start
+      - name: Serve Edge Functions
+        run: |
+          {
+            echo "AUTH_IDENTIFIER_DOMAIN=auth.restaurant-os.local"      # must match supabase/seed.sql demo users
+            echo "ALLOWED_ORIGINS=http://127.0.0.1:4173,http://localhost:4173"
+          } > supabase/functions/.env
+          supabase functions serve --env-file supabase/functions/.env &
+      - name: Write .env.local from the local stack
+        run: |
+          eval "$(supabase status -o env)"
+          {
+            echo "VITE_SUPABASE_URL=$API_URL"
+            echo "VITE_SUPABASE_PUBLISHABLE_KEY=${PUBLISHABLE_KEY:-$ANON_KEY}"
+            echo "VITE_APP_ORIGIN=http://127.0.0.1:4173"
+            echo "VITE_AUTH_IDENTIFIER_DOMAIN=auth.restaurant-os.local"
+          } > .env.local
+      - run: npx playwright install --with-deps chromium
+      - name: Full business flow in a browser against the real local backend
+        run: npm run build && npx playwright test --project=full-phone
+        env:
+          E2E_FULL: '1'     # playwright starts `vite preview` on 127.0.0.1:4173 itself (no E2E_BASE_URL)

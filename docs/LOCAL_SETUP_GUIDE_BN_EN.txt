@@ -1,0 +1,141 @@
+================================================================================
+  RESTAURANT OS — LOCAL SETUP GUIDE (Bangla + English)
+  নিজের computer এ app চালানো ও test করা
+================================================================================
+Version: 2026-11-30. Hosting (internet এ তোলা) এর জন্য: HOSTING_GUIDE_BN_EN.txt
+
+--------------------------------------------------------------------------------
+1. যা লাগবে
+--------------------------------------------------------------------------------
+  * Windows 10/11, macOS বা Linux; 8 GB RAM হলে ভালো।
+  * Node.js 22 বা নতুন:  https://nodejs.org  (LTS)
+  * Git:                 https://git-scm.com/downloads
+  * VS Code:             https://code.visualstudio.com
+  * Google Chrome (browser test এর জন্য)
+  * Optional: Docker Desktop (শুধু "উপায় 2" এর জন্য) — https://www.docker.com/products/docker-desktop/
+
+  Check (নতুন terminal):
+      node -v          → v22.x বা বেশি
+      npm -v
+      git --version
+
+--------------------------------------------------------------------------------
+2. Code নামানো ও খোলা
+--------------------------------------------------------------------------------
+      git clone https://github.com/YOUR-GITHUB-USERNAME/YOUR-REPO.git
+      cd YOUR-REPO
+  VS Code → File → Open Folder → এই folder। তারপর Terminal → New Terminal।
+
+--------------------------------------------------------------------------------
+3. Dependencies
+--------------------------------------------------------------------------------
+      npm ci
+  (প্রথমবার কয়েক মিনিট। "npm ci" package-lock.json এর ঠিক version দেয়।)
+
+--------------------------------------------------------------------------------
+4. Backend বেছে নাও (তিনটার একটা)
+--------------------------------------------------------------------------------
+উপায় 1 — Hosted "staging" Supabase project (RECOMMENDED, সবচেয়ে সহজ)
+  * HOSTING_GUIDE এর Chapter 4 এর মতো একটা আলাদা project বানাও
+    (restaurant-os-staging)। Production project কখনো local dev এ ব্যবহার
+    করবে না।
+  * .env.local বানাও:
+        PowerShell:  Copy-Item .env.example .env.local
+        Git Bash:    cp .env.example .env.local
+    তারপর বসাও:
+        VITE_SUPABASE_URL=https://YOUR-STAGING-REF.supabase.co
+        VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...   (staging এর)
+        VITE_APP_ORIGIN=http://localhost:5173
+        VITE_AUTH_IDENTIFIER_DOMAIN=<staging এর identifier domain>
+  * Staging এর Edge Function secret ALLOWED_ORIGINS এ http://localhost:5173
+    যোগ করো (comma দিয়ে)।
+  * Staging এ প্রথম admin: HOSTING_GUIDE Chapter 5।
+  * চাইলে staging এ demo data: SQL Editor এ supabase/seed.sql চালাতে পারো —
+    শুধু staging এ! (জানা password সহ demo account বানায়, আর seed এর
+    identifier domain auth.restaurant-os.local — তাই seed এর account দিয়ে
+    login করতে হলে staging এর identifier domain ও সেটাই হতে হবে; hosted
+    Auth সেটা reject করতে পারে। সহজ পথ: seed না চালিয়ে app দিয়েই test
+    restaurant বানাও।)
+
+উপায় 2 — Supabase CLI + Docker (সব কিছু নিজের PC তে, realtime সহ)
+      npx supabase start
+  এটা Postgres, Auth, Storage, Realtime চালায়, সব migration আর seed.sql
+  (demo data) লোড করে। তারপর:
+      PowerShell:  Copy-Item supabase/functions/.env.example supabase/functions/.env
+      npx supabase functions serve --env-file supabase/functions/.env
+  (এটা চালু রেখে নতুন terminal খোলো)
+      npx supabase status -o env
+  এখান থেকে API_URL আর publishable/anon key নিয়ে .env.local এ:
+      VITE_SUPABASE_URL=<API_URL>
+      VITE_SUPABASE_PUBLISHABLE_KEY=<PUBLISHABLE_KEY বা ANON_KEY>
+      VITE_APP_ORIGIN=http://localhost:5173
+      VITE_AUTH_IDENTIFIER_DOMAIN=auth.restaurant-os.local
+  বন্ধ: npx supabase stop
+
+  Demo logins (শুধু local/staging — supabase/seed.sql থেকে):
+      Platform admin   01700000001   admin12345
+      Owner            01700000002   owner12345
+      Waiter Rahim     01700000003   123456
+      Waiter Karim     01700000004   123456
+      Chef Selim       01700000005   123456
+      Approval PIN (Demo Kitchen): 4826
+  এগুলো development-only। Production এ কখনো seed.sql চালাবে না।
+
+উপায় 3 — Docker ছাড়া local stack (developer harness)
+      npm run local:stack -- --reset
+  Embedded PostgreSQL + PostgREST binary (প্রথমবার download করে) + একটা ছোট
+  gateway চালায় এবং .env.local নিজে লেখে। Realtime নেই (app polling দিয়ে
+  চলে)। Note: এই project এর QA environment এ এটা চালানোর অনুমতি ছিল না, তাই
+  এটা এখানে test করা হয়নি — সমস্যা হলে উপায় 1 বা 2 নাও।
+
+--------------------------------------------------------------------------------
+5. App চালাও
+--------------------------------------------------------------------------------
+      npm run dev
+  Browser:  http://localhost:5173        (staff app)
+            http://localhost:5173/m/<menu code>   (public QR menu)
+  Production build local এ দেখতে:
+      npm run build
+      npm run preview          → http://localhost:4173
+
+--------------------------------------------------------------------------------
+6. Tests চালাও
+--------------------------------------------------------------------------------
+  সব একসাথে (summary সহ):
+      npm run test:all
+  আলাদা আলাদা:
+      npm run lint            code style / নিষিদ্ধ pattern
+      npm run typecheck       TypeScript
+      npm test                unit tests (টাকার হিসাব, phone, business date, i18n, timeout)
+      npm run test:db         database tests: নিজের PC তে আসল PostgreSQL 17
+                              চালিয়ে সব migration + RLS + টাকা + tenant isolation
+                              + security + backup/restore (internet/Docker লাগে না)
+      npm run build           production build + size budget
+      npm run test:e2e        browser tests (Chrome): smoke, ৪টা screen size,
+                              offline/slow network/PWA
+  Optional:
+      npm run test:all -- --compat     Edge, Firefox, WebKit এও smoke test
+        (প্রথমবার:  npx playwright install firefox webkit)
+      npm run test:all -- --skip-db    database test বাদ
+  Real backend এর বিরুদ্ধে পুরো browser flow (উপায় 2 চালু থাকলে):
+      PowerShell:  $env:E2E_FULL="1"; npx playwright test --project=full-phone
+
+--------------------------------------------------------------------------------
+7. সাধারণ সমস্যা
+--------------------------------------------------------------------------------
+  "App configuration is incomplete — Missing: VITE_..."
+     → .env.local এ সেই variable দাও, npm run dev আবার চালাও।
+  npm ci error "EBUSY" / file locked (Windows)
+     → VS Code/terminal বন্ধ করে আবার; antivirus এর scan শেষ হতে দাও।
+  test:db "port already in use"
+     → আগের test এখনো চলছে; বন্ধ করো, অথবা TEST_PG_PORT=54430 দিয়ে চালাও।
+  Browser test "chrome not found"
+     → Google Chrome install করো, অথবা  npx playwright install chromium
+  Login: "ফোন নম্বর বা পাসওয়ার্ড ভুল"
+     → .env.local এর VITE_AUTH_IDENTIFIER_DOMAIN backend এর সাথে মিলছে কিনা।
+  Staff তৈরি: ORIGIN_NOT_ALLOWED
+     → backend এর ALLOWED_ORIGINS এ http://localhost:5173 নেই।
+
+কখনো করবে না: .env.local / .env.bootstrap.local commit, secret key কোনো
+VITE_ variable এ, production database local dev এ।
+================================================================================

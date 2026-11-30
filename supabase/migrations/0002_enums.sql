@@ -1,0 +1,20 @@
+-- 0002 · Enumerations. Values are only ever added by forward migrations, never removed.
+create type public.restaurant_status        as enum ('active', 'suspended', 'archived');
+create type public.membership_role          as enum ('owner', 'waiter', 'chef');
+create type public.membership_status        as enum ('active', 'inactive');
+create type public.table_session_status     as enum ('open', 'closed');
+create type public.order_status             as enum ('new', 'preparing', 'ready', 'picked_up', 'cancelled');
+create type public.adjustment_reason        as enum ('not_consumed', 'wrong_entry', 'customer_cancelled', 'out_of_stock', 'quality_issue', 'other');
+create type public.adjustment_stage         as enum ('before_kitchen', 'in_kitchen', 'served');
+create type public.approval_method          as enum ('none', 'owner_pin');
+create type public.bill_source              as enum ('table', 'direct');
+create type public.bill_status              as enum ('open', 'paid', 'partially_paid', 'due', 'written_off', 'void');
+create type public.payment_kind             as enum ('settlement', 'due_collection');
+create type public.payment_method           as enum ('cash', 'bkash', 'nagad', 'rocket', 'card', 'bank', 'other');
+create type public.payment_status           as enum ('valid', 'void');
+create type public.due_status               as enum ('open', 'settled', 'written_off');
+create type public.notification_type        as enum ('order_ready', 'order_changed', 'order_cancelled', 'served_correction', 'due_created', 'bill_voided');
+create type public.subscription_status      as enum ('unpaid', 'partially_paid', 'paid', 'waived');
+create type public.ui_language              as enum ('bn', 'en', 'bn_en');
+create type public.numeral_style            as enum ('latin', 'bangla');
+create type public.served_correction_policy as enum ('owner_pin', 'reason_only');

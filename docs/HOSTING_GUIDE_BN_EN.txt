@@ -1,0 +1,1289 @@
+================================================================================
+  RESTAURANT OS — HOSTING GUIDE (Bangla + English)
+  শূন্য থেকে নিজে নিজে host করার সম্পূর্ণ গাইড
+================================================================================
+
+Version: 2026-11-30 (Prompt 3)
+For: যে কেউ যে নিজে এই app টা internet এ চালু করতে চায়, কিন্তু DevOps এর
+     advanced জ্ঞান নেই। CSE student হলেই যথেষ্ট।
+
+এই guide এর নিয়ম:
+  * প্রতিটা chapter ক্রম অনুযায়ী (in order) করো। আগের chapter শেষ না করে
+    পরেরটায় যেও না।
+  * যেখানে লেখা আছে YOUR-...  — সেখানে তোমার নিজের value বসাবে।
+    আমি কোনো project ID, URL, password বানিয়ে দিইনি। সব placeholder।
+  * [PUBLIC] = এই value browser এ যায়, লুকানোর দরকার নেই।
+    [SECRET] = এই value কাউকে দেখাবে না, GitHub এ রাখবে না, screenshot এ
+               আসতে দেবে না। Password manager (যেমন Bitwarden) এ রাখো।
+  * সব limit 2026-11-30 তারিখে official website থেকে দেখে লেখা।
+    Provider রা plan বদলায় — তাই docs/FREE_HOSTING_LIMITATIONS.md এর link
+    গুলো মাঝে মাঝে আবার check করবে।
+
+Contents
+  Chapter 1  — System Overview (পুরো system টা কী)
+  Chapter 2  — Required Accounts (কোন কোন account লাগবে)
+  Chapter 3  — Prepare the Source Code (নিজের computer এ চালানো)
+  Chapter 4  — Create Supabase Project (database + login + storage)
+  Chapter 5  — Create the Initial Platform Admin (প্রথম admin)
+  Chapter 6  — Connect the Frontend to Supabase (environment variables)
+  Chapter 7  — Upload to GitHub
+  Chapter 8  — Deploy Frontend on Cloudflare Pages
+  Chapter 9  — Restaurant Initialization (প্রথম restaurant সেটআপ)
+  Chapter 10 — QR Code Setup
+  Chapter 11 — Installing the PWA on Android
+  Chapter 12 — Daily Restaurant Operations
+  Chapter 13 — Database Backup and Recovery (বাধ্যতামূলক!)
+  Chapter 14 — Troubleshooting (সমস্যা ও সমাধান)
+  Chapter 15 — Updating the Application
+  Chapter 16 — Free Plan Limitations
+  Chapter 17 — Future Migration (পরে paid hosting এ যাওয়া)
+  Appendix A — Final acceptance checklist
+  Appendix B — All commands in one place
+
+
+================================================================================
+CHAPTER 1 — SYSTEM OVERVIEW
+================================================================================
+
+1.1 App টার ভিতরে কী আছে
+------------------------
+Restaurant OS একটা multi-restaurant web app (PWA)। একটা installation এ অনেক
+restaurant চলতে পারে, কিন্তু এক restaurant আরেক restaurant এর কোনো data
+দেখতে পারে না।
+
+  কে ব্যবহার করে        কী করে
+  -------------------   -------------------------------------------------------
+  Platform Admin (তুমি)  restaurant তৈরি, owner account, monthly fee, suspend
+  Owner (মালিক)          menu, table, staff, PIN, sales report, dues, QR
+  Waiter                 order নেয়, bill বানায়, টাকা নেয়, table বন্ধ করে
+  Chef                   kitchen screen এ order দেখে, রান্না শুরু / তৈরি
+  Customer               QR scan করে menu দেখে (login লাগে না)
+
+1.2 কোন অংশ কোথায় থাকে
+-----------------------
+
+   Phone / Tablet / PC (Chrome)
+   +--------------------------------------------+
+   |  Restaurant OS PWA  (React app)            |
+   |  - Staff app:   https://YOUR-APP/login     |
+   |  - QR menu:     https://YOUR-APP/m/<code>  |
+   +--------------------------------------------+
+        |  (1) HTML/JS/CSS files              |  (2) data: login, orders,
+        |      download হয়                     |      bills, menu (HTTPS + RLS)
+        v                                     v
+   +----------------------+      +--------------------------------------+
+   |  CLOUDFLARE PAGES    |      |  SUPABASE (one project)              |
+   |  (static hosting)    |      |  - PostgreSQL database (+ RLS)       |
+   |  dist/ folder        |      |  - Auth (phone+password login)       |
+   +----------------------+      |  - Storage (menu photos, avatars)    |
+        ^                        |  - Realtime (live kitchen updates)   |
+        | (3) auto build         |  - Edge Functions (account creation) |
+        |                        +--------------------------------------+
+   +----------------------+                 ^
+   |  GITHUB              |                 | (4) migrations / functions
+   |  source code + CI    |-----------------+     deploy (তুমি নিজে চালাও)
+   |  + nightly backup    |
+   +----------------------+
+
+  (1) Browser প্রথমে Cloudflare থেকে app এর file নামায় (খুব দ্রুত, free)।
+  (2) তারপর app সরাসরি Supabase এর সাথে কথা বলে। কোনো আলাদা server নেই।
+      নিরাপত্তা দেয় database এর Row Level Security (RLS): প্রতিটা query তে
+      database নিজে check করে "এই user কি এই restaurant এর data দেখার অনুমতি
+      রাখে?"
+  (3) তুমি GitHub এ code push করলে Cloudflare নিজে থেকে নতুন build বানায়।
+  (4) Database এর structure (migrations) আর Edge Functions তুমি নিজে command
+      দিয়ে Supabase এ পাঠাও — এটা ইচ্ছা করে automatic রাখা হয়নি (Chapter 15)।
+
+1.3 GitHub কী করে
+-----------------
+  * Source code রাখে (private repository রাখতে পারো, free)।
+  * প্রতি push এ automatic test চালায় (.github/workflows/ci.yml)।
+  * রোজ রাতে encrypted database backup নেয় (.github/workflows/backup.yml)
+    — setup করতে হয় (Chapter 13)।
+
+1.4 Supabase কী করে
+-------------------
+  * Database: সব restaurant, order, bill, payment এখানে।
+  * Auth: login। User phone number দেয়, app ভিতরে ভিতরে সেটাকে
+    8801XXXXXXXXX@YOUR-IDENTIFIER-DOMAIN এই রকম একটা "login ID" বানায়। কোনো
+    email পাঠানো হয় না, email inbox লাগে না।
+  * Storage: menu এর ছবি (public) আর staff photo (private)।
+  * Realtime: chef "তৈরি" চাপলে সব waiter এর phone এ সাথে সাথে দেখায়।
+  * Edge Functions: শুধু account তৈরি / password reset এর মতো কাজ, যেগুলোতে
+    secret key লাগে। Secret key কখনো browser এ যায় না।
+
+1.5 Cloudflare Pages কী করে
+---------------------------
+  * `npm run build` এর output (dist/ folder) internet এ serve করে।
+  * HTTPS free। YOUR-APP.pages.dev নামে একটা address দেয়; চাইলে পরে নিজের
+    domain লাগাতে পারো।
+
+1.6 Public QR menu কীভাবে কাজ করে
+---------------------------------
+  * প্রতিটা restaurant এর একটা স্থায়ী menu code আছে (যেমন k7p2qxa)। এটা
+    কখনো বদলায় না।
+  * QR এর ভিতরে link: https://YOUR-APP/m/k7p2qxa
+  * Customer scan করলে ছোট একটা আলাদা page খোলে (মাত্র ~13 KB JavaScript),
+    login ছাড়াই। এটা শুধু একটা database function (get_public_menu) ডাকতে
+    পারে, যেটা শুধু menu এর public তথ্য দেয় — দাম, নাম, ছবি। কোনো bill,
+    staff, sale এর তথ্য না।
+  * Restaurant suspend হলে একই link এ "মেনু এখন পাওয়া যাচ্ছে না" দেখায়।
+
+
+================================================================================
+CHAPTER 2 — REQUIRED ACCOUNTS
+================================================================================
+
+তিনটা account লাগবে। তিনটাই free plan এ শুরু করা যায়। Credit card ছাড়াই
+শুরু করতে পারবে (sign-up এর সময় কিছু চাইলে সেটা ওই site এর নিজের নিয়ম —
+free plan বেছে নেবে)।
+
+  Service      Link                            দরকার?      Plan
+  ----------   -----------------------------   ---------   ------------------
+  GitHub       https://github.com/signup       বাধ্যতামূলক  Free
+  Supabase     https://supabase.com/dashboard  বাধ্যতামূলক  Free (2 projects)
+  Cloudflare   https://dash.cloudflare.com/sign-up  বাধ্যতামূলক  Free
+  Domain       (যেকোনো registrar)              Optional    Paid (প্রতি বছর)
+  Password     https://bitwarden.com           খুব দরকারি  Free
+   manager
+
+2.1 GitHub
+  1. https://github.com/signup এ যাও।
+  2. Email, password, username দিয়ে account বানাও। Email verify করো।
+  3. Settings → Password and authentication → Two-factor authentication চালু
+     করো (তোমার code এর নিরাপত্তার জন্য খুব জরুরি)।
+
+2.2 Supabase
+  1. https://supabase.com/dashboard এ যাও।
+  2. "Continue with GitHub" দিয়ে login করো (আলাদা password মনে রাখতে হবে না)।
+  3. Account → Security থেকে MFA চালু করো (database এর চাবি এখানেই থাকে)।
+
+2.3 Cloudflare
+  1. https://dash.cloudflare.com/sign-up এ যাও।
+  2. Email + password দিয়ে account বানাও, email verify করো।
+  3. My Profile → Authentication → Two-Factor Authentication চালু করো।
+
+2.4 Optional: নিজের domain
+  * শুরুতে লাগবে না। Cloudflare free তে YOUR-APP.pages.dev দেয়।
+  * কিন্তু QR code print করার আগে ঠিক করো কোন address print করবে।
+    Print করা QR বদলানো যায় না। .pages.dev address টাও স্থায়ী, যতক্ষণ
+    Cloudflare এর Pages project টা delete না করো।
+
+কোনটা free, কোনটা optional — সারসংক্ষেপ:
+  * GitHub Free, Supabase Free, Cloudflare Pages Free = শূন্য খরচে চলবে।
+  * Domain = optional (খরচ আছে)।
+  * Supabase Pro = আসল ব্যবসার (commercial production) জন্য recommended,
+    কারণ Free plan এ backup নেই এবং ১ সপ্তাহ inactive থাকলে project pause
+    হয়ে যায় (Chapter 16)।
+
+
+================================================================================
+CHAPTER 3 — PREPARE THE SOURCE CODE
+================================================================================
+
+3.1 যা install করতে হবে
+  a) Node.js 22 বা নতুন (LTS)  → https://nodejs.org  ("LTS" button)
+     Check: নতুন terminal খুলে লেখো:
+         node -v
+         npm -v
+     node -v যদি v22 বা বেশি দেখায় — ঠিক আছে।
+  b) Git → https://git-scm.com/downloads  (Windows installer, default options)
+     Check:  git --version
+  c) VS Code → https://code.visualstudio.com
+  d) Google Chrome (browser test গুলো installed Chrome ব্যবহার করে)।
+
+3.2 Code নামাও (download / clone)
+  যদি code ইতিমধ্যে তোমার GitHub repository তে থাকে:
+         git clone https://github.com/YOUR-GITHUB-USERNAME/YOUR-REPO.git
+         cd YOUR-REPO
+  যদি ZIP file পেয়ে থাকো: unzip করো, folder টা মনে রাখো।
+  (এখনো GitHub এ তোলা না থাকলে — Chapter 7 এ তুলবে। আগে local এ চালাও।)
+
+3.3 VS Code এ খোলো
+  VS Code → File → Open Folder → project folder (যেখানে package.json আছে)।
+
+3.4 Terminal খোলো
+  VS Code → Terminal → New Terminal। নিচে একটা terminal আসবে। সব command
+  এখানে লিখবে, project folder এর ভিতরে।
+
+3.5 Dependencies install
+         npm ci
+  (package-lock.json অনুযায়ী ঠিক একই version গুলো install করে। প্রথমবার কয়েক
+  মিনিট লাগতে পারে।)
+
+3.6 Environment variables (local)
+  .env.example file টা copy করে .env.local বানাও:
+     PowerShell:   Copy-Item .env.example .env.local
+     Git Bash:     cp .env.example .env.local
+  .env.local খুলে value বসাও। Local এ চালানোর দুইটা উপায়:
+
+  উপায় A (সবচেয়ে সহজ): Supabase এর একটা আলাদা "staging" project ব্যবহার করো।
+     Free plan এ ২টা project পাওয়া যায় — একটা production, একটা staging।
+     Chapter 4 এর মতো করে staging project বানাও, তারপর তার URL আর
+     publishable key .env.local এ বসাও। কখনো local dev থেকে production
+     database এ লিখবে না।
+  উপায় B (Docker থাকলে): `npx supabase start` দিয়ে পুরো Supabase নিজের PC তে
+     চালাও। বিস্তারিত: docs/LOCAL_SETUP_GUIDE_BN_EN.txt
+
+3.7 App চালাও
+         npm run dev
+  Browser এ খোলো: http://localhost:5173
+  যদি "App configuration is incomplete" দেখায় → .env.local এ কোন variable
+  বাকি সেটা page এ লেখা থাকবে, সেটা ঠিক করো, terminal এ Ctrl+C দিয়ে বন্ধ করে
+  আবার npm run dev দাও।
+
+3.8 Local এ test করো
+  সব automatic test এক command এ:
+         npm run test:all
+  এটা চালায়: lint, typecheck, unit tests, database tests (নিজের PC তে একটা
+  আসল PostgreSQL 17 চালিয়ে — internet লাগে না), production build, আর browser
+  tests (Chrome লাগবে)। শেষে একটা summary দেখায়:
+         PASS     Lint
+         PASS     Typecheck
+         ...
+  একটা একটা করে চালাতে চাইলে:
+         npm run lint
+         npm run typecheck
+         npm test
+         npm run test:db
+         npm run build
+         npm run test:e2e
+  Note: `npm run build` এর জন্য VITE_ variable লাগে। test:all নিজে থেকে
+  placeholder দেয়, যদি .env file না থাকে।
+
+
+================================================================================
+CHAPTER 4 — CREATE SUPABASE PROJECT
+================================================================================
+
+এই chapter সবচেয়ে গুরুত্বপূর্ণ। ধীরে ধীরে করো।
+
+STEP 1 — Supabase খোলো
+  https://supabase.com/dashboard এ GitHub দিয়ে login করো।
+
+STEP 2 — নতুন project তৈরি
+  * প্রথমবার হলে একটা Organization বানাতে বলবে: নাম দাও (যেমন তোমার নাম),
+    Plan: Free।
+  * "New project" চাপো।
+  * Project name: restaurant-os-prod   (staging এর জন্য পরে আরেকটা:
+    restaurant-os-staging)
+
+STEP 3 — Region বেছে নাও
+  * Bangladesh এর সবচেয়ে কাছের region নাও যেটা list এ আছে — সাধারণত
+    South Asia (Mumbai) অথবা Southeast Asia (Singapore)।
+  * সাবধান: region পরে বদলানো যায় না (বদলাতে হলে নতুন project + data move)।
+
+STEP 4 — শক্ত database password
+  * "Generate a password" চাপো, তারপর copy করে password manager এ রাখো।
+  * এটা [SECRET]। হারালে Project Settings → Database থেকে reset করা যায়,
+    কিন্তু backup script গুলোতেও বদলাতে হবে।
+
+STEP 5 — অপেক্ষা করো
+  * Project তৈরি হতে কয়েক মিনিট লাগে। Dashboard এ সবুজ/ready না হওয়া পর্যন্ত
+    অপেক্ষা করো।
+
+--- কোন value কোথায় পাবে (খুব জরুরি) ---------------------------------------
+
+  Value                     কোথায়                                     ধরন
+  ------------------------  ----------------------------------------  --------
+  Project URL               Project এর উপরে "Connect" button, অথবা      [PUBLIC]
+  https://YOUR-PROJECT-     Project Settings → Data API
+  REF.supabase.co
+  Project ref (ID)          URL এর মাঝখানের অংশ; Project Settings →     [PUBLIC]
+                            General → Project ID
+  Publishable key           Project Settings → API Keys →             [PUBLIC]
+  sb_publishable_...        Publishable key  (পুরনো project এ
+                            "anon" key একই কাজ করে)
+  Secret key                Project Settings → API Keys →             [SECRET]
+  sb_secret_...             Secret keys  (পুরনো নাম: service_role)
+  Database password         STEP 4 এ রেখেছ                             [SECRET]
+  Database connection       "Connect" button → Session pooler          [SECRET]
+  string                    (ভিতরে password থাকে)
+
+  নিয়ম: Secret key কখনো VITE_ দিয়ে শুরু হওয়া কোনো variable এ বসাবে না,
+  Cloudflare এ রাখবে না, GitHub এ রাখবে না, কাউকে পাঠাবে না। Browser থেকে
+  secret key ব্যবহার করলে Supabase নিজেই reject করে (401) — কিন্তু তবুও
+  ভুলেও রাখবে না। এই app এ secret key শুধু দুই জায়গায় লাগে:
+    (1) Edge Functions — Supabase নিজে ভিতরে দিয়ে দেয়, তোমার copy করতে হয় না
+    (2) Chapter 5 এর one-time admin script — চালানোর পর file delete করবে
+------------------------------------------------------------------------------
+
+STEP 6 — SQL Editor খোলো
+  বাম দিকের menu → SQL Editor। এখানে SQL লিখে "Run" চাপলে database এ চলে।
+  আমরা এটা migration verify করার জন্য ব্যবহার করব (আর চাইলে migration চালাতেও)।
+
+STEP 7 — Database migrations চালাও (ঠিক ক্রমে)
+  Migration = database এর structure (table, rule, function) বানানোর SQL file।
+  File গুলো: supabase/migrations/0001_... থেকে 0020_... — নাম্বারের ক্রমে
+  চালাতে হবে।
+
+  দুইটা উপায় আছে। একটাই বেছে নাও এবং সবসময় সেটাই ব্যবহার করো।
+
+  উপায় A — Supabase CLI (RECOMMENDED: কম ভুল, পরে update সহজ)
+    Docker লাগে না। Project folder এর terminal এ:
+         npx supabase login
+      (browser খুলবে, Supabase এ allow করো)
+         npx supabase link --project-ref YOUR-PROJECT-REF
+      (database password চাইবে — STEP 4 এর password)
+         npx supabase db push
+      এটা 0001 থেকে 0020 পর্যন্ত ক্রমে চালাবে এবং মনে রাখবে কোনগুলো চালানো
+      হয়েছে। Check:
+         npx supabase migration list
+      Local আর Remote দুই column এ 0001…0020 সব থাকা উচিত।
+
+  উপায় B — SQL Editor (কোনো tool install ছাড়া)
+    1. VS Code এ supabase/migrations/0001_extensions_schemas.sql খোলো।
+    2. পুরো লেখা copy করো (Ctrl+A, Ctrl+C)।
+    3. SQL Editor → New query → paste → Run।
+    4. "Success" দেখলে পরের file (0002…) — এভাবে 0020 পর্যন্ত।
+    5. কোনো file এ error হলে থামো। আগের file গুলো ঠিকঠাক চলেছিল কিনা দেখো।
+       একই file দুইবার চালিও না।
+    সাবধান: উপায় B দিয়ে শুরু করলে পরে CLI এর `db push` ব্যবহার করবে না (CLI
+    জানে না যে file গুলো আগেই চালানো হয়েছে, আবার চালাতে চাইবে)।
+
+  কখনোই চালাবে না:
+    * supabase/seed.sql — এতে demo account আর জানা password আছে। শুধু local।
+    * supabase/tests/support/supabase-shim.sql — শুধু automated test এর জন্য।
+
+STEP 8 — Tables verify করো
+  SQL Editor → New query → supabase/verify_deployment.sql এর পুরো লেখা paste →
+  Run। একটা table আসবে (step, item, found, expected, ok)।
+  * প্রতিটা row এ ok = true হতে হবে।
+  * "tables in schema public" = 28, "missing tables" = none।
+  * Table Editor (বাম menu) তেও table গুলো দেখতে পাবে।
+  এই file টা আমাদের automated test এ চালানো হয়, তাই expected সংখ্যাগুলো
+  আসল migration এর সাথে মিলে।
+
+STEP 9 — Indexes আর constraints verify
+  একই result এর step 9 row গুলো: indexes 148, foreign keys 73, check
+  constraints 109, triggers 60 — সব ok = true।
+  (Constraints = টাকা negative হতে পারবে না, এক table এ একসাথে দুইটা open
+  session না, ইত্যাদি rule। Triggers = পুরোনো bill delete/edit আটকায়।)
+
+STEP 10 — Row Level Security (RLS)
+  Migration নিজেই সব table এ RLS চালু করে আর 43 টা policy বানায়।
+  Verify: step 10 row গুলো —
+    "tables WITHOUT row level security" = none
+    "functions the PUBLIC (anon) role may run" = get_public_menu
+  সাবধান: Supabase dashboard এ কখনো কোনো table এর "Disable RLS" চাপবে না।
+  RLS বন্ধ = যে কেউ publishable key দিয়ে সব data পড়তে পারবে।
+  Note: RLS চালু থাকা মানেই "secure" না — তাই আমরা আসল access boundary test
+  করেছি (docs/SECURITY_AUDIT.md)।
+
+STEP 11 — Storage buckets
+  Migration 0016 দুইটা bucket বানায়:
+    menu-images    PUBLIC  (QR menu এর ছবি, max 1 MB, webp/jpeg/png)
+    staff-avatars  PRIVATE (staff photo; শুধু নিজের restaurant দেখে)
+  Verify: বাম menu → Storage → দুইটা bucket দেখা যাবে; verify query এর
+  step 11 row ok = true।
+
+STEP 12 — Storage policies
+  এগুলোও migration বানায় (8 টা policy: owner শুধু নিজের restaurant এর folder
+  এ upload/delete করতে পারে)। Verify: step 12 "missing storage policies" =
+  none। Realtime publication এর row ও এখানে (ok = true)।
+  Daily maintenance job (pg_cron) row টাও ok = true হওয়া উচিত।
+
+STEP 13 — Authentication settings
+  Authentication → (Sign In / Providers এবং Settings — dashboard এর লেবেল
+  মাঝে মাঝে বদলায়, নিচের option গুলো খুঁজে নাও):
+    * Allow new users to sign up ............ OFF  (খুব জরুরি! public
+                                                    registration নেই)
+    * Email provider ......................... ON   (phone login ভিতরে
+                                                    email+password ব্যবহার করে)
+    * Confirm email .......................... OFF  (কোনো email পাঠানো হয় না)
+    * Phone provider ......................... OFF
+    * Anonymous sign-ins ..................... OFF
+    * Minimum password length ................ 6    (staff এর "সহজ পাসওয়ার্ড"
+                                                    6 digit; বেশি দিলে staff
+                                                    তৈরি fail করবে)
+    * Password requirements (letters/digits/
+      symbols) ............................... No required characters
+  URL Configuration → Site URL: এখন http://localhost:5173 রাখো, Chapter 8 এর
+  পরে Cloudflare address দেবে।
+  Rate limits (Authentication → Rate Limits): default রাখো। পুরো restaurant
+  এক Wi-Fi IP তে থাকে; default token limit (৫ মিনিটে ১৫০) যথেষ্ট।
+
+  *** এখন একটা স্থায়ী সিদ্ধান্ত: IDENTIFIER DOMAIN ***
+  Login ID হবে 8801XXXXXXXXX@<identifier domain>। এই domain:
+    * কখনো বদলানো যাবে না (বদলালে সবার login নষ্ট)।
+    * কোনো email যায় না, তাই mailbox লাগে না।
+    * নিজের domain থাকলে: login.YOUR-DOMAIN.com
+    * না থাকলে: তোমার Cloudflare Pages এর নাম, যেমন YOUR-APP.pages.dev
+      (Chapter 8 এ এই নামটাই Pages project এ দেবে)।
+    * .local / .test / .example ব্যবহার করবে না — hosted Supabase Auth এগুলো
+      reject করতে পারে। Chapter 5 এ প্রথম account বানানোর সময়ই বোঝা যাবে
+      domain টা accept হচ্ছে কিনা — তখনো কোনো data নেই, তাই দরকার হলে
+      বদলানো যাবে।
+  এই value টা password manager এ লিখে রাখো (backup restore এও লাগবে)।
+
+STEP 14 — Edge Functions deploy
+  ৫টা function: admin-create-restaurant, admin-reset-owner-password,
+  staff-create, staff-update-identity, staff-reset-password।
+  Docker লাগে না (--use-api)। Terminal এ (STEP 7 এর login/link করা থাকলে):
+         npx supabase functions deploy admin-create-restaurant --use-api
+         npx supabase functions deploy admin-reset-owner-password --use-api
+         npx supabase functions deploy staff-create --use-api
+         npx supabase functions deploy staff-update-identity --use-api
+         npx supabase functions deploy staff-reset-password --use-api
+  (STEP 7 এ উপায় B নিলেও এই step এর জন্য `npx supabase login` আর
+  `npx supabase link --project-ref YOUR-PROJECT-REF` একবার করতে হবে।)
+  Verify: Dashboard → Edge Functions → ৫টা function "Active"।
+  Security note: function গুলোর "Verify JWT" ON থাকে (supabase/config.toml),
+  আর function এর ভিতরেও caller কে আবার verify করা হয় — দুই স্তর।
+
+STEP 15 — Function secrets
+  Dashboard → Edge Functions → Secrets (অথবা terminal):
+         npx supabase secrets set AUTH_IDENTIFIER_DOMAIN=login.YOUR-DOMAIN.com
+         npx supabase secrets set ALLOWED_ORIGINS=https://YOUR-APP.pages.dev
+  * AUTH_IDENTIFIER_DOMAIN = STEP 13 এ ঠিক করা domain (হুবহু একই)।
+  * ALLOWED_ORIGINS = যে website থেকে function call হবে। Cloudflare address
+    এখনো না জানলে আন্দাজে YOUR-APP.pages.dev দাও; Chapter 8 এর পরে আসল
+    address দিয়ে আবার set করবে। Local test এর জন্য comma দিয়ে যোগ করা যায়:
+    https://YOUR-APP.pages.dev,http://localhost:5173
+  * SUPABASE_URL আর secret key Supabase নিজে দেয় — তোমার set করতে হবে না।
+  * Secret বদলালে function redeploy লাগে না, সাথে সাথে কাজ করে।
+
+
+================================================================================
+CHAPTER 5 — CREATE THE INITIAL PLATFORM ADMIN
+================================================================================
+
+App এ কোনো "Sign up" বা "Admin registration" নেই — ইচ্ছা করে। প্রথম admin
+একবারই, তুমি নিজে, নিচের নিরাপদ পদ্ধতিতে বানাবে। Database এর
+public.bootstrap_platform_admin function শুধু তখনই কাজ করে যখন একটাও admin নেই;
+একবার admin হয়ে গেলে নিজে থেকেই বন্ধ (BOOTSTRAP_ALREADY_DONE)। এই function
+browser/app থেকে কেউ call করতে পারে না — শুধু secret key বা SQL Editor থেকে।
+কোনো admin password source code এ নেই।
+
+উপায় 1 — Dashboard থেকে (কোনো script ছাড়া, সবচেয়ে সহজ)
+  1. তোমার phone number ঠিক করো, যেমন 01712345678।
+     Login ID হবে: 880 + শুরুর 0 বাদ দিয়ে বাকি ১০ digit + @ + domain
+       01712345678  →  8801712345678@login.YOUR-DOMAIN.com
+  2. Authentication → Users → "Add user" → "Create new user"
+       Email:    8801XXXXXXXXX@login.YOUR-DOMAIN.com
+       Password: কমপক্ষে ১২ অক্ষর, password manager এ রাখো
+       "Auto Confirm User" — টিক দাও
+     → Create user।
+     যদি এখানে "email address invalid" ধরনের error আসে → identifier domain
+     টা Supabase accept করছে না। অন্য domain নাও (Chapter 4 STEP 13), কারণ
+     এখনো কোনো data নেই।
+  3. SQL Editor → New query:
+       select public.bootstrap_platform_admin(
+         '8801XXXXXXXXX@login.YOUR-DOMAIN.com',   -- step 2 এর email হুবহু
+         'YOUR FULL NAME',
+         '01XXXXXXXXX'                            -- একই phone
+       );
+     Run। Result এ একটা uuid দেখাবে = সফল।
+
+উপায় 2 — Local script (secret key লাগে)
+  1. Copy-Item .env.bootstrap.example .env.bootstrap.local
+     (Git Bash: cp .env.bootstrap.example .env.bootstrap.local)
+  2. .env.bootstrap.local এ বসাও: SUPABASE_URL, SUPABASE_SECRET_KEY [SECRET],
+     AUTH_IDENTIFIER_DOMAIN, BOOTSTRAP_ADMIN_PHONE, BOOTSTRAP_ADMIN_NAME,
+     BOOTSTRAP_ADMIN_PASSWORD (১২+ অক্ষর)।
+     এই file .gitignore এ আছে (*.local) — GitHub এ যাবে না।
+  3.     npm run bootstrap:admin
+     Script আগে check করে admin আছে কিনা; থাকলে কিছু না করে থেমে যায়।
+     .local/.test domain দিলে hosted project এ চালাতে দেয় না।
+  4. সাথে সাথে file delete:
+         Remove-Item .env.bootstrap.local
+     (Git Bash: rm .env.bootstrap.local)
+
+সফল হয়েছে কিনা verify:
+  SQL Editor:
+       select up.full_name, up.phone, pa.note, pa.created_at
+       from public.platform_admins pa
+       join public.user_profiles up on up.id = pa.user_id;
+  ঠিক একটা row দেখাবে (note = bootstrap)। আর
+       select public.bootstrap_platform_admin_needed();
+  এখন false দেখাবে।
+  App এ login test Chapter 8 এর পরে করবে (অথবা local এ npm run dev দিয়ে
+  এখনই, যদি .env.local এ এই project দেয়া থাকে)।
+
+পরে bootstrap বন্ধ/সরানো:
+  * Function টা নিজে থেকেই বন্ধ হয়ে গেছে (একজন admin থাকায়)। কিছু করতে হবে
+    না, এবং এটা কোনো public API তে খোলা নেই।
+  * উপায় 2 নিলে: .env.bootstrap.local delete করেছ কিনা নিশ্চিত হও।
+  * Secret key কোথাও copy-paste হয়ে থাকলে (chat, note): Project Settings →
+    API Keys → নতুন secret key বানাও, পুরোনোটা delete করো। তারপর একটা staff
+    তৈরি করে দেখো function গুলো ঠিক চলছে কিনা।
+  * দ্বিতীয় admin দরকার হলে: docs/ADMIN_GUIDE_BN_EN.txt দেখো।
+  * Admin account এর password কাউকে দেবে না; প্রতিটা admin এর নিজের account।
+
+
+================================================================================
+CHAPTER 6 — CONNECT THE FRONTEND TO SUPABASE
+================================================================================
+
+Source of truth: .env.example file। এখানে প্রতিটা variable ব্যাখ্যা করা।
+
+6.1 Frontend variables (VITE_...) — সব [PUBLIC], build এর সময় app এ ঢুকে যায়
+
+  Variable                       কী বসাবে                           উদাহরণ (placeholder)
+  -----------------------------  ---------------------------------  -----------------------------
+  VITE_SUPABASE_URL              Project URL (Ch.4)                 https://YOUR-PROJECT-REF.supabase.co
+  VITE_SUPABASE_PUBLISHABLE_KEY  Publishable key (Ch.4)             sb_publishable_...
+  VITE_APP_ORIGIN                App এর public address (QR এ যায়)    https://YOUR-APP.pages.dev
+  VITE_AUTH_IDENTIFIER_DOMAIN    Identifier domain (Ch.4 STEP 13)   login.YOUR-DOMAIN.com
+  VITE_SUPPORT_PHONE             তোমার support নম্বর                  +8801XXXXXXXXX
+  VITE_DEMO_MODE                 production এ false                  false
+
+6.2 Edge Function secrets — Supabase এ থাকে (Ch.4 STEP 15)
+
+  Secret                  কী
+  ----------------------  -----------------------------------------------------
+  AUTH_IDENTIFIER_DOMAIN  VITE_AUTH_IDENTIFIER_DOMAIN এর হুবহু একই
+  ALLOWED_ORIGINS         https://YOUR-APP.pages.dev (comma দিয়ে একাধিক)
+  (automatic)             SUPABASE_URL, SUPABASE_SECRET_KEYS /
+                          SUPABASE_SERVICE_ROLE_KEY — Supabase নিজে দেয়
+
+6.3 কোথায় বসাবে
+  * Local:       .env.local  (Chapter 3)
+  * Cloudflare:  Pages project → Settings → Variables and Secrets (Chapter 8)
+  * Supabase:    Edge Functions → Secrets (Chapter 4 STEP 15)
+
+6.4 .env file কখনো commit করবে না
+  .gitignore এ আছে: .env, .env.*, *.local (শুধু .env.example আর
+  .env.bootstrap.example commit হয়, যেগুলোতে কোনো আসল value নেই)।
+  Commit এর আগে check:
+         git status
+  তালিকায় .env.local বা .env.bootstrap.local থাকলে commit করবে না।
+         git check-ignore -v .env.local
+  এটা .gitignore এর line দেখালে ঠিক আছে (ignored)।
+  ভুলে secret push হয়ে গেলে: সাথে সাথে Supabase এ নতুন key বানিয়ে পুরোনোটা
+  delete করো — git history থেকে মুছে ফেললেও key টা ধরে নাও ফাঁস হয়ে গেছে।
+  (GitHub CI তে gitleaks secret scan চলে, আর build এর পর dist/ এ secret key
+  pattern খোঁজা হয়।)
+
+
+================================================================================
+CHAPTER 7 — UPLOAD TO GITHUB
+================================================================================
+
+7.1 Repository তৈরি
+  1. https://github.com/new
+  2. Repository name: YOUR-REPO (যেমন restaurant-os)
+  3. Private বেছে নাও (তোমার ব্যবসার code)।
+  4. "Add a README" / .gitignore / license — কিছুই টিক দেবে না (আমাদের আছে)।
+  5. Create repository।
+
+7.2 Local project যুক্ত করো (project folder এর terminal এ)
+         git init
+     (".git already exists" / reinitialized বললে সমস্যা নেই)
+         git add .
+         git status
+     → তালিকা দেখো: .env.local, .env.bootstrap.local, node_modules, dist
+       থাকা উচিত না।
+         git commit -m "Initial commit"
+         git branch -M main
+         git remote add origin https://github.com/YOUR-GITHUB-USERNAME/YOUR-REPO.git
+         git push -u origin main
+  প্রথম push এ GitHub login চাইবে (Windows এ browser window খুলবে — allow
+  করো)। Username/password চাইলে password এর জায়গায় GitHub Personal Access
+  Token লাগে (GitHub → Settings → Developer settings → Tokens)।
+
+7.3 পরে code update
+         git add .
+         git commit -m "যা বদলেছ তার ছোট বর্ণনা"
+         git push
+  প্রতিটা push এ:
+    * GitHub Actions এ "ci" চলবে (repository → Actions tab এ দেখো)।
+    * Cloudflare নতুন build বানাবে (Chapter 8 এর পরে)।
+  Database migrations push এ automatic চলে না (Chapter 15)।
+
+7.4 GitHub Actions সম্পর্কে
+  * ci.yml: lint, typecheck, unit + database tests, build, browser tests।
+    Private repo তে মাসে ২,০০০ free minute; প্রতি push এ মোটামুটি ১০-১৫ মিনিট
+    (আনুমানিক)।
+  * backup.yml: রোজ রাতে backup — Chapter 13 এর secret না দেয়া পর্যন্ত
+    লাল (failed) দেখাবে। এটা ইচ্ছাকৃত: backup না হলে "সফল" দেখানো উচিত না।
+    শুধু manual backup করতে চাইলে Actions → backup → "..." → Disable
+    workflow।
+  * deploy-db.yml: শুধু হাতে চালানো যায় (Chapter 15)।
+
+
+================================================================================
+CHAPTER 8 — DEPLOY FRONTEND ON CLOUDFLARE PAGES
+================================================================================
+
+STEP 1 — Cloudflare account (Chapter 2) দিয়ে https://dash.cloudflare.com এ login।
+
+STEP 2 — Pages খোলো
+  বাম menu → "Workers & Pages" → "Create" (Create application) → "Pages" tab।
+
+STEP 3 — GitHub connect
+  "Connect to Git" (Import an existing Git repository) → GitHub → Cloudflare কে
+  authorize করো। চাইলে শুধু YOUR-REPO repository তে access দাও।
+
+STEP 4 — Repository select
+  YOUR-REPO বেছে নাও → "Begin setup"।
+  Project name: YOUR-APP  → address হবে https://YOUR-APP.pages.dev
+  (identifier domain হিসেবে pages.dev নাম ঠিক করে থাকলে এখানে ঠিক সেই নামটাই দাও)
+  Production branch: main
+
+STEP 5 — Build command
+  Framework preset: None (অথবা Vite — দুইটাতেই নিচের মান নিজে বসাবে)
+  Build command:  npm run build
+  (এটা typecheck করে, public menu আর staff app দুইটা build করে, এবং size
+  budget check করে। Cloudflare build এর আগে নিজে dependencies install করে।)
+
+STEP 6 — Build output directory
+  Build output directory:  dist
+  Root directory: খালি রাখো (project root)।
+
+STEP 7 — Environment variables
+  "Environment variables" অংশে (অথবা পরে Settings → Variables and Secrets)
+  Chapter 6.1 এর ৬টা VITE_ variable যোগ করো — Production এর জন্য, এবং
+  Preview এর জন্যও (না দিলে preview build "configuration incomplete" দেখাবে)।
+  Node version: project এ .node-version file আছে (22) — আলাদা কিছু লাগবে না।
+  চাইলে NODE_VERSION = 22 variable ও দিতে পারো।
+  এখানে কোনো secret key দেবে না।
+
+STEP 8 — Deployment শুরু
+  "Save and Deploy"।
+
+STEP 9 — Build log দেখো
+  Log এ শেষে এই লাইনগুলো আসা উচিত:
+       staff initial JS: ... KB gz (budget 200 KB)
+       public menu JS:   ... KB gz incl. largest template (budget 70 KB)
+       ✓ bundle budgets OK
+  তারপর "Success: Deployed"। Error হলে Chapter 14 → "Deployment build failure"।
+
+STEP 10 — Website খোলো
+  https://YOUR-APP.pages.dev/login — login page আসবে।
+  এখন দুইটা জিনিস আপডেট করো:
+    a) Supabase → Edge Functions → Secrets → ALLOWED_ORIGINS =
+       https://YOUR-APP.pages.dev   (ঠিক এই address, শেষে / ছাড়া)
+    b) Supabase → Authentication → URL Configuration → Site URL =
+       https://YOUR-APP.pages.dev
+  VITE_APP_ORIGIN ভুল হলে Cloudflare এ ঠিক করে "Retry deployment" দাও
+  (variable বদলালে নতুন build লাগে)।
+
+STEP 11 — Login test
+  Phone: Chapter 5 এর admin phone (01XXXXXXXXX), password: সেই password।
+  → /admin dashboard ("প্ল্যাটফর্মের সারসংক্ষেপ") আসা উচিত।
+
+STEP 12 — Public menu test
+  এখনো restaurant নেই, তাই https://YOUR-APP.pages.dev/m/abcdefg খুললে
+  "মেনু এখন পাওয়া যাচ্ছে না" দেখাবে — এটা সঠিক আচরণ। আসল test Chapter 10 এ।
+
+Automatic redeploy
+  * main branch এ প্রতিটা push → নতুন production deployment (১-২ মিনিট)।
+  * অন্য branch / pull request → preview deployment (আলাদা address)।
+    Preview address ALLOWED_ORIGINS এ না থাকায় সেখানে staff/restaurant তৈরি
+    কাজ করবে না — এটা স্বাভাবিক।
+  * Free plan এ মাসে ৫০০ build।
+
+Security headers আর routing: public/_headers (CSP, HSTS ইত্যাদি) আর
+public/_redirects (/m/* → public menu, বাকি সব → app) build এ নিজে থেকে যায়।
+
+
+================================================================================
+CHAPTER 9 — RESTAURANT INITIALIZATION
+================================================================================
+
+9.1 Platform admin login
+  https://YOUR-APP.pages.dev/login → admin phone + password।
+
+9.2 প্রথম restaurant তৈরি (owner সহ)
+  Admin → রেস্টুরেন্ট (Restaurants) → নতুন (New) → form:
+    * রেস্টুরেন্টের নাম (Restaurant name)
+    * মালিকের নাম (Owner name) আর মালিকের মোবাইল নম্বর
+    * যোগাযোগ নম্বর (Contact number — landline হলেও চলে)
+    * লোকেশন (Location / short address)
+    * Monthly fee (চাইলে)
+    * Password: নিজে লেখো অথবা "পাসওয়ার্ড বানান" (generate)
+  → তৈরি করুন (Create)। "রেস্টুরেন্ট তৈরি হয়েছে" এবং temporary password
+  একবারই দেখাবে — owner কে নিরাপদে জানাও (সামনাসামনি বা ফোনে, group chat এ
+  না)। Restaurant, owner login আর membership একসাথে তৈরি হয় — মাঝপথে fail
+  করলে কিছুই অর্ধেক থাকে না।
+
+9.3 Owner প্রথম login
+  Owner নিজের phone এ app খুলে phone + temporary password দেয়। প্রথমবার নতুন
+  password বানাতে বাধ্য করবে (Change password)।
+
+9.4 Owner: staff যোগ
+  স্টাফ (Employees) → নতুন স্টাফ (Add staff) → ভূমিকা Waiter অথবা Chef →
+  নাম, মোবাইল নম্বর → "সহজ পাসওয়ার্ড বানান" (6 digit) → সংরক্ষণ।
+  Password টা ওই staff কে জানাও। প্রত্যেকের নিজের account — share করবে না
+  (কে order নিল / কে টাকা নিল সেটা নাম ধরে রেকর্ড হয়)।
+
+9.5 Owner: tables
+  টেবিল (Tables) → manage → টেবিল যোগ (Add table) → নাম (01, 02, VIP-1 …)।
+
+9.6 Owner: menu categories আর items
+  মেনু (Menu) → ক্যাটাগরি (Category) → নাম (বাংলা + English) → সংরক্ষণ।
+  Category খুলে → খাবার (Item) → নাম বাংলা/English, দাম (৳), বর্ণনা, ছবি
+  (app নিজে ছোট WebP বানিয়ে upload করে) → সংরক্ষণ। কমপক্ষে ৩টা item দাও।
+  দাম পরে বদলালেও পুরোনো bill এর দাম বদলায় না (tested)।
+
+9.7 Owner: template
+  মেনু → Templates → ৫টার মধ্যে একটা (classic, modern cards, minimal, premium
+  dark, bengali heritage) → preview → apply। Template বদলালে menu data বদলায়
+  না, শুধু চেহারা।
+
+9.8 Owner: settings
+  সেটিংস (Settings) → অনুমোদন পিন (Approval PIN) — পরিবেশিত খাবার কমানোর
+  মতো correction এ লাগে; ভ্যাট / সার্ভিস চার্জ (লাগলে); branding/logo।
+
+9.9 Setup checklist
+  Owner home এ একটা checklist আছে (টেবিল যোগ করুন, খাবার যোগ করুন, একজন
+  ওয়েটার ও শেফ যোগ করুন)। সব টিক হলে restaurant প্রস্তুত।
+
+
+================================================================================
+CHAPTER 10 — QR CODE SETUP
+================================================================================
+
+10.1 QR তৈরি ও preview
+  Owner → QR কোড (QR code) page। QR তোমার browser এই তৈরি হয় (কোনো বাইরের
+  service না)। Link: https://YOUR-APP.pages.dev/m/<menu code>
+  "মেনু খুলুন" (Open menu) চেপে preview দেখো। রং বদলানো যায় ("নতুন স্টাইলে
+  তৈরি") — link একই থাকে, তাই পুরোনো print ও কাজ করবে।
+
+10.2 Download
+  * PNG ডাউনলোড — শুধু QR ছবি।
+  * টেবিল কার্ড ডাউনলোড — restaurant এর নামসহ সুন্দর card (PNG)।
+  * প্রিন্ট (A6 কার্ড) — সরাসরি printer এ।
+  * লিংক কপি — Facebook page / WhatsApp এ দিতে পারো।
+
+10.3 Print ও টেবিলে রাখা
+  * কমপক্ষে ৪ সেমি × ৪ সেমি QR, সাদা background, গাঢ় রং।
+  * Matte lamination ভালো (চকচকে lamination এ আলো পড়ে scan কঠিন হয়)।
+  * Table stand / sticker — customer এর চোখের সামনে, ভাঁজ না হয় এমন জায়গায়।
+  * সব টেবিলে একই QR (menu একটাই)।
+
+10.4 Customer কীভাবে scan করে
+  Phone এর Camera অথবা Google Lens → QR এর দিকে ধরো → link এ tap → menu খোলে।
+  Login লাগে না। ভাষা বাংলা/EN বদলানো যায়।
+
+10.5 Login ছাড়া test
+  * নিজের phone এ Chrome এর Incognito tab এ link খোলো → menu দেখা উচিত।
+  * অন্য কারো phone দিয়ে scan করে দেখো।
+
+10.6 QR সমস্যা
+  সমস্যা: Scan করলে ভুল website / localhost খোলে
+    কারণ: VITE_APP_ORIGIN ভুল ছিল QR বানানোর সময়।
+    সমাধান: Cloudflare এ VITE_APP_ORIGIN ঠিক করো → Retry deployment → QR page
+            থেকে নতুন QR download → আবার print।
+  সমস্যা: "মেনু এখন পাওয়া যাচ্ছে না"
+    কারণ: restaurant suspended/archived, অথবা link এর code ভুল টাইপ।
+    সমাধান: Admin এ restaurant status দেখো; QR page এর "লিংক কপি" দিয়ে আসল link নাও।
+  সমস্যা: Scan ই হয় না
+    কারণ: খুব ছোট print, ঝাপসা, চকচকে, বা ভাঁজ।
+    সমাধান: বড় করে, high quality তে আবার print।
+  সমস্যা: Menu খোলে কিন্তু ছবি নেই
+    কারণ: item এর ছবি upload হয়নি / internet ধীর।
+    সমাধান: Owner → item → ছবি আবার upload। Chapter 14 দেখো।
+  সমস্যা: নতুন দাম দেখাচ্ছে না
+    কারণ: phone আগের menu cache থেকে দেখাচ্ছে, সাথে সাথে নতুনটা নামায়।
+    সমাধান: কয়েক সেকেন্ড অপেক্ষা বা page reload।
+
+
+================================================================================
+CHAPTER 11 — INSTALLING THE PWA ON ANDROID
+================================================================================
+
+PWA = Progressive Web App: website, কিন্তু phone এ app এর মতো install হয়।
+
+  1. Chrome এ https://YOUR-APP.pages.dev/login খোলো।
+  2. উপরের ডানে ⋮ menu → "Install app" (কিছু phone এ "Add to Home screen")।
+     কখনো কখনো নিচে নিজে থেকেই "Install" প্রস্তাব আসে।
+  3. Install চাপো, confirm করো।
+  4. Home screen / app drawer এ "Restaurant OS" icon দেখবে।
+  5. Icon থেকে খোলো — address bar ছাড়া পুরো screen app।
+  6. নিজের phone + password দিয়ে login।
+  7. Notifications: এই version এ order "তৈরি" হলে app খোলা থাকা অবস্থায়
+     banner + শব্দ + (চাইলে) বাংলা voice আসে। App বন্ধ থাকলে background
+     push notification এখনো চালু নেই (planned) — তাই waiter রা service এর সময়
+     app খোলা রাখবে। Kitchen tablet এ app screen চালু রাখে (wake lock)।
+     Phone এর Settings → Apps → Chrome → Notifications বন্ধ থাকলেও app এর
+     ভিতরের alert কাজ করে।
+
+Update: নতুন version deploy হলে app এ ছোট "Update available" chip আসে।
+Order / bill / payment এর মাঝখানে কখনো নিজে থেকে reload হয় না।
+
+Offline: Internet গেলে "ইন্টারনেট নেই — দেখছেন শেষ তথ্য" দেখায়, শেষ তথ্য
+দেখা যায়, কিন্তু order/payment জমা হয় না এবং কখনো ভুল করে "সফল" দেখায় না।
+Internet ফিরলে আবার চাপলে একবারই জমা হয় (duplicate হয় না — tested)।
+
+PWA vs Play Store app
+  বিষয়                    PWA (এই app)                   Play Store app
+  ----------------------  -----------------------------  --------------------------
+  Install                 Chrome থেকে, link দিয়ে           Play Store থেকে
+  Update                  push করলেই সবার কাছে            store review + user update
+  খরচ                     কিছু না                          Google Play developer
+                                                         account + packaging লাগবে
+  Phone storage           খুব কম                          বেশি
+  iPhone                  Safari "Add to Home Screen"    আলাদা App Store
+  Background push         এখনো নেই (planned)              native ভাবে সহজ
+  এই project এর v1 এ Play Store লাগবে না।
+
+
+================================================================================
+CHAPTER 12 — DAILY RESTAURANT OPERATIONS
+================================================================================
+
+সকালে (খোলার আগে)
+  * সব phone/tablet চার্জ, Wi-Fi চালু, app login করা।
+  * Kitchen tablet এ app খোলা, sound চালু।
+  * Owner: শেষ হওয়া item এ "available" বন্ধ করো (QR menu তে "এখন নেই" দেখাবে)।
+
+একটা টেবিলের পুরো যাত্রা
+  1. Owner menu item যোগ / দাম ঠিক (Chapter 9.6)।
+  2. Waiter: Tables screen → খালি টেবিল (সবুজ, "খালি") tap।
+  3. Waiter: খাবার "যোগ করুন" → customization chip (চিজ বেশি, ঝাল কম…) →
+     note → "অর্ডার দেখুন" → "অর্ডার নিশ্চিত"। দুইবার চাপলেও একটাই order হয়।
+     "অর্ডার #.. রান্নাঘরে পাঠানো হয়েছে" দেখলে নিশ্চিত।
+  4. Chef: Kitchen screen এ নতুন ticket (শব্দ সহ) → "রান্না শুরু"।
+  5. Chef: শেষ হলে "তৈরি"। ভুল চাপলে ১৫ সেকেন্ডের মধ্যে undo করা যায়।
+  6. সব waiter এর phone এ "তৈরি" banner। যে কোনো waiter "নিয়ে গেছি" চাপে —
+     যে নিল তার নাম রেকর্ড হয়, বাকিদের alert চলে যায়।
+     একই টেবিলে আরেকজন waiter আলাদা order দিতে পারে — আলাদা ticket, একই
+     session।
+  7. Waiter: টেবিল → "বিল তৈরি" → কোন order গুলো → পরিমাণ কমানো/বাদ (কারণ
+     দিতে হয়; পরিবেশিত খাবারে owner PIN লাগতে পারে) → বিল।
+  8. Customer pay: "টাকা গ্রহণ" → cash/bKash/Nagad/card → পুরো টাকা, বা
+     "আংশিক পরিশোধ", ভাংতি হিসাব app করে।
+  9. টাকা কম দিলে বাকি অংশ "পরে দেবেন" (due) — কারণ লিখতে হয়। Due পরে owner
+     (বা session খোলা থাকলে waiter) collect করতে পারে।
+ 10. Waiter: টেবিল বন্ধ। সব order bill হয়নি / bill pay হয়নি / kitchen এ কাজ
+     বাকি থাকলে app বন্ধ করতে দেয় না এবং কারণ দেখায়। Documented due থাকলে
+     বন্ধ করা যায়।
+ 11. Owner: বিক্রি (Sales) — আজকের billed, collected, dues, কে কত টাকা
+     নিয়েছে, কে কত order নিয়েছে, correction। সংখ্যাগুলো database এর আসল
+     bill/payment থেকে হিসাব হয় (tested)।
+
+রাতে (বন্ধের সময়)
+  * সব টেবিল বন্ধ কিনা (Owner → Tables)।
+  * "পেমেন্ট বাকি বিল" খালি কিনা।
+  * আজকের বিক্রি একবার দেখে নাও।
+  * Business day ভোর ৪টায় বদলায় (রাত ১টার বিক্রি আগের দিনের হিসাবে)।
+
+সাপ্তাহিক: Chapter 13 এর backup; Supabase → Usage (database size, egress)।
+মাসিক: Admin fee ledger; restore drill (প্রতি ৩ মাসে)।
+বিস্তারিত role-wise guide: docs/DAILY_USER_GUIDE_BN_EN.txt
+
+
+================================================================================
+CHAPTER 13 — DATABASE BACKUP AND RECOVERY  (বাধ্যতামূলক)
+================================================================================
+
+13.1 সত্যি কথা আগে
+  * Supabase FREE plan এ কোনো automatic backup নেই। (Supabase এর billing
+    page এ Free plan এর "Automatic backups: Not included"; তারা নিজেরাই বলে
+    free project গুলো নিয়মিত CLI দিয়ে export করে off-site রাখতে।)
+  * Pro plan এ daily backup (৭ দিন রাখে)। Free তে থাকলে backup পুরোপুরি
+    তোমার দায়িত্ব।
+  * Project delete হলে Supabase সব data মুছে দেয়।
+
+13.2 কী কী backup করতে হবে
+  1. Database data (orders, bills, payments, dues, menu, staff …) — সবচেয়ে জরুরি
+  2. Login accounts (auth.users, auth.identities — password গুলো hash, plain না)
+  3. ছবি: Supabase Storage এ — bucket "menu-images" (public) আর
+     "staff-avatars" (private)। Database dump এ ছবি থাকে না।
+  4. Configuration: AUTH_IDENTIFIER_DOMAIN, ALLOWED_ORIGINS, VITE_ variable
+     গুলো — password manager এ।
+  5. Database structure: supabase/migrations (GitHub এ আছে)।
+
+13.3 কেন আলাদা জায়গায় রাখতে হবে
+  Backup একই Supabase project এ রাখলে project হারালে backup ও হারাবে। কমপক্ষে
+  দুই জায়গায়: (ক) তোমার computer/USB drive, (খ) cloud (Google Drive,
+  GitHub artifact, বা S3-compatible storage)। Backup এ সবার phone number আর
+  password hash থাকে — তাই encrypt করে রাখবে।
+
+13.4 Tool install (একবার)
+  * PostgreSQL 17 client (pg_dump, psql): https://www.postgresql.org/download/windows/
+    → installer চালানোর সময় শুধু "Command Line Tools" রাখলেই চলে।
+    Check (নতুন terminal):  pg_dump --version   (17.x হতে হবে)
+  * age (encryption): https://github.com/FiloSottile/age/releases
+    একবার key বানাও:  age-keygen -o restaurant-os-backup-key.txt
+    এই file এর "public key" (age1...) backup encrypt করে। File টা (private
+    key) offline রাখো (USB + password manager)। হারালে backup খোলা যাবে না।
+
+13.5 Connection string নাও
+  Supabase → "Connect" → Session pooler → string copy করো, [YOUR-PASSWORD]
+  এর জায়গায় database password। এটা [SECRET]।
+
+13.6 Manual backup (PowerShell)
+       $env:DB_URL = "PASTE-SESSION-POOLER-CONNECTION-STRING-HERE"
+       $d = Get-Date -Format yyyy-MM-dd
+       mkdir backup-$d
+       pg_dump $env:DB_URL --data-only --schema=public --no-owner --no-privileges --file=backup-$d/data-public.sql
+       pg_dump $env:DB_URL --data-only --table=auth.users --table=auth.identities --no-owner --no-privileges --file=backup-$d/data-auth.sql
+       pg_dump $env:DB_URL --schema-only --schema=public --schema=app --no-owner --no-privileges --file=backup-$d/schema.sql
+       tar -czf backup-$d.tar.gz backup-$d
+       age -r age1YOUR-PUBLIC-KEY -o backup-$d.tar.gz.age backup-$d.tar.gz
+       Remove-Item -Recurse backup-$d, backup-$d.tar.gz
+       Remove-Item Env:DB_URL
+  ফল: backup-YYYY-MM-DD.tar.gz.age — এটা USB আর cloud এ copy করো।
+  (Git Bash এ একই command, শুধু variable: export DB_URL="..." এবং
+   d=$(date +%F))
+
+13.7 Automatic nightly backup (GitHub Actions, free)
+  .github/workflows/backup.yml রোজ 02:30 (ঢাকা) একই ৩টা file বানিয়ে encrypt
+  করে। Setup: GitHub repo → Settings → Secrets and variables → Actions →
+  New repository secret:
+    BACKUP_DATABASE_URL   = Session pooler connection string [SECRET]
+    BACKUP_AGE_RECIPIENT  = তোমার age public key (age1...)
+  তারপর Actions → backup → Run workflow → সবুজ হলে run page এর নিচে
+  "Artifacts" এ encrypted file (৩০ দিন থাকে)। Cloudflare R2 / Backblaze B2 এর
+  মত S3 storage থাকলে BACKUP_S3_* secret দিলে সেখানেও যাবে (তাদের free
+  allowance নিজে check করবে)।
+  মনে রাখো: artifact GitHub এ — GitHub account হারালে সেটাও যাবে; তাই সপ্তাহে
+  একবার একটা copy নিজের কাছে নামিয়ে রাখো।
+
+13.8 ছবির backup
+  * menu-images: Storage → menu-images → folder খুলে ছবি download (dashboard)।
+    অথবা CLI (experimental):
+       npx supabase storage cp -r ss:///menu-images ./storage-backup/menu-images --experimental
+  * ছবি হারালেও owner আবার upload করতে পারে — তাই এটা মাসে একবার যথেষ্ট।
+
+13.9 Restore (নতুন project এ ফেরত আনা)
+  কখন: project delete/হারানো, ভুল migration, বা ৩ মাস পরপর test (drill)।
+  1. নতুন Supabase project (drill হলে staging project) — Chapter 4 এর
+     STEP 1–15। কিন্তু Chapter 5 (admin bootstrap) করবে না — admin backup
+     থেকেই আসবে।
+     AUTH_IDENTIFIER_DOMAIN অবশ্যই আগের মতোই।
+  2. Backup decrypt:
+       age -d -i restaurant-os-backup-key.txt -o backup.tar.gz backup-YYYY-MM-DD.tar.gz.age
+       tar -xzf backup.tar.gz
+  3. নতুন project এর Session pooler string নাও, তারপর একবারে (one
+     transaction):
+       psql "NEW-PROJECT-SESSION-POOLER-STRING" --single-transaction --variable ON_ERROR_STOP=1 --command "SET session_replication_role = replica" --command "DELETE FROM public.menu_templates" --command "DELETE FROM public.system_settings" --file backup-YYYY-MM-DD/data-auth.sql --file backup-YYYY-MM-DD/data-public.sql
+     (replica mode পুরোনো bill এর সুরক্ষা trigger গুলো load এর সময় সাময়িক বন্ধ
+      রাখে; DELETE দুইটা migration এর default row সরায় যাতে backup এর row
+      বসতে পারে। কোনো error হলে পুরোটাই বাতিল হয় — অর্ধেক data থাকে না।)
+  4. ছবি আবার upload (13.8 এর copy থেকে) অথবা owner দিয়ে।
+  5. Frontend: Cloudflare এ VITE_SUPABASE_URL আর VITE_SUPABASE_PUBLISHABLE_KEY
+     নতুন project এর দাও → redeploy। Edge Functions deploy আর secrets
+     (Chapter 4 STEP 14–15)।
+  6. Check: admin/owner login (সবাই আবার login করবে), পুরোনো bill দেখা যায়,
+     নতুন order দিলে bill number আগের পর থেকে চলে, QR menu খোলে। SQL Editor
+     এ supabase/verify_deployment.sql — সব ok।
+  এই restore logic আমাদের automated test এ verify করা (tests/db/
+  90_backup_restore.test.ts: সব table হুবহু মেলে, bill number gap ছাড়া চলে,
+  restaurant isolation ঠিক থাকে)। pg_dump/psql command গুলো নিজে development
+  PC তে চালানো যায়নি — তাই তোমার প্রথম restore drill টাই আসল প্রমাণ।
+
+13.10 Small pilot এর জন্য practical schedule
+  প্রতিদিন    : automatic nightly backup (13.7) — সকালে Actions এ সবুজ কিনা দেখো
+  প্রতি সপ্তাহে: manual backup (13.6) → USB + Google Drive; artifact একটা নামাও
+  প্রতি মাসে  : ছবির backup (13.8)
+  প্রতি ৩ মাসে: staging project এ পুরো restore drill (13.9), তারিখ লিখে রাখো
+              scripts/backup-restore.md এর table এ
+  যেকোনো migration / বড় পরিবর্তনের আগে: manual backup
+
+
+================================================================================
+CHAPTER 14 — TROUBLESHOOTING
+================================================================================
+
+প্রতিটার format: Problem → Possible reason → Exact solution
+
+1. Website not opening (site খুলছে না)
+   Reason: Cloudflare deploy fail; ভুল address; নতুন deploy চলছে।
+   Solution: Cloudflare → Workers & Pages → YOUR-APP → Deployments → শেষটা
+   "Success" কিনা দেখো; fail হলে log পড়ো (#15)। Address
+   https://YOUR-APP.pages.dev (শেষে /login)। অন্য network/phone দিয়ে দেখো।
+
+2. Login failed (লগইন হচ্ছে না)
+   Reason: ভুল phone/password; Supabase paused (#13); identifier domain
+   frontend আর function এ আলাদা; account deactivated।
+   Solution: "ফোন নম্বর বা পাসওয়ার্ড ভুল" দেখালে password reset (owner →
+   staff এর জন্য; admin → owner এর জন্য)। Supabase dashboard এ project active
+   কিনা দেখো। VITE_AUTH_IDENTIFIER_DOMAIN আর secret AUTH_IDENTIFIER_DOMAIN হুবহু
+   এক কিনা মিলাও। অনেকবার ভুল দিলে app কিছুক্ষণ অপেক্ষা করায় — অপেক্ষা করো।
+
+3. Wrong role dashboard (ভুল dashboard দেখাচ্ছে)
+   Reason: একজনের একাধিক role/restaurant আছে; role বদলানো হয়েছে।
+   Solution: একাধিক থাকলে app "কোথায় কাজ করবেন?" জিজ্ঞেস করে — সঠিকটা বেছে নাও।
+   Owner → Staff → ওই ব্যক্তি → role ঠিক করো → সে logout/login করুক।
+
+4. Database connection error ("ইন্টারনেট নেই" বা লোড হয় না)
+   Reason: phone এ internet নেই; Supabase paused; VITE_SUPABASE_URL ভুল।
+   Solution: অন্য website খোলে কিনা দেখো। Supabase project status দেখো।
+   Cloudflare এ VITE_SUPABASE_URL = https://YOUR-PROJECT-REF.supabase.co
+   (শেষে / ছাড়া) → redeploy।
+
+5. RLS permission denied ("এই কাজের অনুমতি নেই")
+   Reason: user এর সেই কাজের অনুমতি নেই (যেমন chef bill দেখতে চাইছে) — এটা
+   সঠিক আচরণ; অথবা membership inactive; অথবা migration অসম্পূর্ণ।
+   Solution: role ঠিক কিনা দেখো। সবার জন্য হলে SQL Editor এ
+   supabase/verify_deployment.sql চালাও — কোনো row false থাকলে migration
+   বাকি আছে। কখনো RLS বন্ধ করে "fix" করবে না।
+
+6. Employee cannot log in
+   Reason: ভুল phone; staff deactivated; restaurant suspended; temporary
+   password বদলানো হয়নি।
+   Solution: Owner → Staff → active আছে কিনা; "পাসওয়ার্ড রিসেট" দিয়ে নতুন 6
+   digit দাও। "প্রবেশ বন্ধ আছে" দেখালে admin এ restaurant status দেখো।
+
+7. Menu item image missing
+   Reason: upload fail (ধীর internet / ১ MB এর বেশি / ভুল format); bucket নেই।
+   Solution: Owner → item → ছবি আবার দাও (jpeg/png/webp; app নিজে ছোট করে)।
+   Storage এ menu-images bucket আছে কিনা (Chapter 4 STEP 11)।
+
+8. QR code not working
+   Solution: Chapter 10.6 দেখো (ভুল origin, suspended restaurant, print quality)।
+
+9. Chef not receiving orders
+   Reason: kitchen tablet এ internet নেই / realtime বিচ্ছিন্ন; chef অন্য
+   restaurant এ login; order আসলে confirm হয়নি।
+   Solution: kitchen screen এর উপরে লাইভ indicator দেখো — "লাইভ আপডেট বন্ধ,
+   আবার যুক্ত হচ্ছে…" থাকলেও app প্রতি কিছুক্ষণ পর নিজে refresh করে।
+   Waiter এর phone এ "রান্নাঘরে পাঠানো হয়েছে" দেখেছিল কিনা জিজ্ঞেস করো।
+   Tablet এর Wi-Fi ঠিক করো, app খোলো (screen এ ফেরত আসলে সাথে সাথে refresh)।
+
+10. Waiter not receiving ready notification
+   Reason: waiter এর app বন্ধ/background (push এখনো নেই); phone silent;
+   internet নেই।
+   Solution: service এর সময় app খোলা রাখো; volume চালু; "তৈরি" (Ready) tab এ
+   সব ready order সবসময় দেখা যায়।
+
+11. Application not installing (PWA)
+   Reason: Chrome না; পুরোনো Chrome; private/incognito tab; already installed।
+   Solution: সাধারণ Chrome tab এ /login খোলো, Chrome update দাও, ⋮ → Install
+   app / Add to Home screen। Home screen এ আগেই আছে কিনা দেখো।
+
+12. Realtime disconnecting
+   Reason: দুর্বল Wi-Fi; phone sleep; Free plan এর realtime limit (২০০
+   connection / মাসে ২০ লাখ message)।
+   Solution: app ভুল তথ্য দেখায় না — polling আর reconnect এ refresh হয়। ঘন ঘন
+   হলে Wi-Fi router ঠিক করো; Supabase → Usage → Realtime দেখো; limit এর কাছে
+   গেলে Pro।
+
+13. Supabase project paused
+   Reason: Free plan এ ১ সপ্তাহ inactivity (Supabase "inactivity" এর সংজ্ঞা দেয়
+   না)। লম্বা ছুটি (যেমন ঈদ) তে হতে পারে।
+   Solution: supabase.com/dashboard → project → Restore (১ বছরের মধ্যে)।
+   কয়েক মিনিট পরে app আবার চলবে। স্থায়ী সমাধান: Pro plan (paid projects pause
+   হয় না)।
+
+14. Environment variable errors
+   Reason: VITE_ variable বাদ পড়েছে বা ভুল; Preview environment এ দেয়া হয়নি।
+   Solution: page এ "App configuration is incomplete — Missing: ..." দেখালে
+   ঠিক সেই নামটা Cloudflare → Settings → Variables and Secrets এ যোগ করো →
+   Deployments → Retry deployment (variable বদলালে নতুন build লাগে)।
+
+15. Deployment build failure
+   Reason: TypeScript error; bundle budget পার; ভুল Node version; dependency
+   install fail।
+   Solution: Cloudflare build log এর প্রথম লাল error টা পড়ো। নিজের PC তে
+   একই command চালাও:  npm ci  তারপর  npm run build  — local এ ঠিক করে আবার
+   push। "budget" error মানে JavaScript বড় হয়ে গেছে — নতুন screen lazy-load
+   করো। Node version: .node-version (22) আছে কিনা।
+
+আরও কিছু:
+  * Staff/restaurant তৈরি করতে "ORIGIN_NOT_ALLOWED" → ALLOWED_ORIGINS এ ঠিক
+    website address নেই (Chapter 8 STEP 10)।
+  * Staff তৈরিতে password error → Supabase Auth minimum password length 6 এর
+    বেশি বা character requirement চালু (Chapter 4 STEP 13)।
+
+
+================================================================================
+CHAPTER 15 — UPDATING THE APPLICATION
+================================================================================
+
+15.1 Frontend code বদলানো
+  1. VS Code এ বদলাও → local এ npm run dev দিয়ে দেখো।
+  2. npm run test:all  (অন্তত lint, typecheck, test, build)
+  3. git add . → git commit -m "..." → git push
+  4. Cloudflare নিজে build করে ১-২ মিনিটে live। Deployments এ "Success" দেখো।
+  5. Phone এ app এ "Update available" chip → tap।
+
+15.2 নতুন SQL migration
+  নিয়ম: নতুন file বানাও (যেমন 0021_add_something.sql); পুরোনো migration
+  কখনো edit করবে না (production এ সেটা আগেই চলে গেছে)।
+  ক্রম:
+  1. Local এ test: npm run test:db (নতুন migration সহ সব test pass)।
+     supabase/verify_deployment.sql আর তার test এর সংখ্যা update করো।
+  2. Production এর manual backup (Chapter 13.6)।
+  3. প্রথমে STAGING project এ:
+       npx supabase link --project-ref YOUR-STAGING-REF
+       npx supabase db push
+     staging app দিয়ে test।
+  4. তারপর PRODUCTION (ভিড় কম সময়ে, যেমন ভোরে):
+       npx supabase link --project-ref YOUR-PROJECT-REF
+       npx supabase migration list
+       npx supabase db push
+     অথবা GitHub → Actions → deploy-db → Run workflow (project ref টাইপ করে
+     confirm করতে হয়; secret setup: workflow file এর উপরের comment)।
+  5. SQL Editor এ verify_deployment.sql।
+
+  কেন production এ হুটহাট migration চালাবে না:
+    * Migration এক দিকে যায় — undo button নেই। ভুল DELETE/ALTER এ data
+      চিরতরে যেতে পারে, আর Free plan এ Supabase এর কোনো backup নেই।
+    * চলার সময় table lock হতে পারে — ভিড়ের সময় waiter দের order আটকে যাবে।
+    * যে phone গুলোতে পুরোনো app version খোলা আছে, তারা নতুন structure এর
+      সাথে মিল নাও খেতে পারে — তাই আগে database (backward-compatible ভাবে),
+      তারপর frontend।
+    * সব restaurant একই database এ — একটা ভুলে সবাই একসাথে বন্ধ।
+    এজন্যই deploy-db workflow শুধু হাতে চালানো যায়, আর staging আগে।
+
+15.3 Edge Function বদলালে
+       npx supabase functions deploy FUNCTION-NAME --use-api
+  (অথবা deploy-db workflow এ "functions only" টিক দিয়ে।) তারপর app এ একটা
+  staff তৈরি / password reset করে দেখো।
+
+15.4 Update verify
+  * Cloudflare Deployments: Success
+  * App: login, একটা test order (staging এ), QR menu
+  * GitHub Actions: ci সবুজ
+  * Supabase → Logs (Edge Functions / Postgres) এ নতুন error নেই
+
+
+================================================================================
+CHAPTER 16 — FREE PLAN LIMITATIONS
+================================================================================
+
+পুরো তালিকা ও source link: docs/FREE_HOSTING_LIMITATIONS.md (2026-11-30 এ
+official page থেকে পড়া)। মূল কথা:
+
+Supabase Free
+  * ২টা active project; database 500 MB; file storage 1 GB; egress 5 GB
+    (+5 GB cached); ৫০,০০০ monthly active users; Edge Function মাসে ৫ লাখ call;
+    Realtime: ২০০ একসাথে connection, মাসে ২০ লাখ message।
+  * ১ সপ্তাহ inactivity তে project PAUSE — পুরো system বন্ধ যতক্ষণ না তুমি
+    Restore চাপো।
+  * কোনো automatic backup নেই।
+Cloudflare Pages Free
+  * মাসে ৫০০ build, একসাথে ১টা, build ২০ মিনিটের মধ্যে; ২০,০০০ file; static
+    request free ও unlimited।
+GitHub Free
+  * Private repo তে Actions মাসে ২,০০০ minute; public repo তে free।
+
+আমাদের measurement/estimate
+  * একটা পুরো order (order → kitchen → bill → payment) database এ প্রায়
+    ১৪ KB নেয় (৩০০ order এ মাপা)। 500 MB ≈ প্রায় ৩৫,০০০ order cycle — সব
+    restaurant মিলিয়ে (estimate; Supabase নিজেও কিছু জায়গা নেয়)।
+  * Realtime: দিনে ১৫০ bill আর ৫টা device এর একটা restaurant মাসে প্রায়
+    ৩ লাখ message (estimate) — ২০ লাখ এ অল্প কয়েকটা এমন restaurant।
+  * Egress এর বড় অংশ menu এর ছবি।
+
+Live commercial restaurant free hosting এ চালানোর ঝুঁকি
+  * ছুটিতে pause হলে খোলার দিন সকালে কেউ login করতে পারবে না।
+  * Supabase এর backup নেই — তোমার backup system ঠিকমতো না চললে data
+    হারানোর ঝুঁকি।
+  * Limit পার হলে service সীমিত হতে পারে, কোনো SLA/support নেই।
+
+কখন upgrade করবে (signs)
+  * প্রথম paying restaurant এর আগেই — Supabase Pro (pause নেই, daily backup)।
+  * Database size 350 MB (৭০%) পার।
+  * Egress মাসে 3.5 GB পার, বা Realtime message/connection limit এর কাছে।
+  * একাধিক restaurant নিয়মিত ব্যবহার করছে।
+  * একবারও pause হয়েছে।
+  * Backup restore drill এ সমস্যা পেয়েছ।
+  কোনো free plan চিরকাল unlimited না — এই guide সেটা promise করে না।
+
+
+================================================================================
+CHAPTER 17 — FUTURE MIGRATION (paid hosting এ যাওয়া)
+================================================================================
+
+App ইচ্ছা করে একটা provider এ আটকে রাখা হয়নি: database = সাধারণ PostgreSQL +
+SQL migrations; frontend = সাধারণ static files (dist/)।
+
+17.1 সবচেয়ে সহজ: একই project কে Supabase Pro করা
+  Supabase dashboard → Organization → Billing → plan বদলাও। Project, URL,
+  key সব একই থাকে — কোনো code বা variable বদলাতে হয় না, downtime লাগে না
+  (plan change)। Pause বন্ধ, daily backup শুরু।
+
+17.2 Database migration (নতুন project / অন্য provider)
+  1. নতুন জায়গায় migrations চালাও (Chapter 4 STEP 7)।
+  2. Chapter 13.9 এর restore — data-auth.sql আর data-public.sql।
+  3. Supabase ছাড়া অন্য কোথাও গেলে Auth, Storage, Realtime, Edge Functions এর
+     সমতুল্য লাগবে (self-hosted Supabase সবচেয়ে সহজ, কারণ একই software)।
+
+17.3 Storage migration
+  menu-images আর staff-avatars এর file গুলো একই path এ নতুন bucket এ
+  upload (path এ restaurant id থাকে, database এ শুধু path)। একই নামে bucket
+  migration 0016 বানিয়ে দেয়।
+
+17.4 Frontend hosting migration
+  যেকোনো static host: npm run build → dist/ upload। শুধু খেয়াল রাখো:
+    * /m/* আর /menu/* → /menu.html, বাকি সব → /index.html (public/_redirects)
+    * Security headers (public/_headers) — নতুন host এর format এ।
+
+17.5 Domain connection
+  * Cloudflare Pages → Custom domains → Set up a domain। Subdomain (যেমন
+    app.YOUR-DOMAIN.com) হলে শুধু CNAME লাগে; root domain হলে domain টা
+    Cloudflare এ add করতে হয়।
+  * VITE_APP_ORIGIN নতুন address → redeploy; ALLOWED_ORIGINS এ নতুন address
+    যোগ (পুরোনোটাও কিছুদিন রাখো); Supabase Site URL।
+  * পুরোনো YOUR-APP.pages.dev QR গুলো চলতে থাকবে যতদিন Pages project আছে।
+  * AUTH_IDENTIFIER_DOMAIN কখনো বদলাবে না।
+
+17.6 Environment configuration
+  নতুন জায়গায় একই নামের variable (Chapter 6 table)। Secret key নতুন
+  project এর; publishable key নতুন project এর।
+
+17.7 Data verification
+  * supabase/verify_deployment.sql — সব ok।
+  * প্রতি table এর row count পুরোনো আর নতুন এ মিলাও:
+       select relname, n_live_tup from pg_stat_user_tables where schemaname='public' order by 1;
+    (approximate; exact এর জন্য গুরুত্বপূর্ণ table এ select count(*))
+  * Owner দিয়ে গত মাসের sales report দুই জায়গায় মিলাও (মোট billed, collected,
+    dues)।
+  * নতুন bill number আগের শেষ নম্বরের পর থেকে আসছে কিনা।
+
+17.8 Downtime planning
+  * রাতে restaurant বন্ধের পর (ভোর ৩-৪টা) করো; owner দের আগে জানাও।
+  * পুরোনো project এ নতুন লেখা বন্ধ: admin সব restaurant suspend করো (data
+    থাকে, শুধু login বন্ধ) → শেষ backup → restore → frontend নতুন project এ →
+    verify → restaurant restore।
+  * সমস্যা হলে rollback: frontend আবার পুরোনো project এর variable এ,
+    restaurant restore। পুরোনো project কিছুদিন delete করবে না।
+
+
+================================================================================
+APPENDIX A — FINAL ACCEPTANCE CHECKLIST (নিজের deployment এ টিক দাও)
+================================================================================
+  [ ] Production frontend loads (https://YOUR-APP.pages.dev/login)
+  [ ] Admin login works
+  [ ] Owner login works (forced password change on first login)
+  [ ] Waiter login works
+  [ ] Chef login works
+  [ ] Restaurant isolation: দ্বিতীয় test restaurant এর owner প্রথমটার কিছুই
+      দেখে না
+  [ ] Menu publicly accessible through QR (incognito তে)
+  [ ] QR image generation works (PNG download)
+  [ ] Orders reach the kitchen (ticket আসে)
+  [ ] Realtime: chef "তৈরি" চাপলে waiter এর phone এ কয়েক সেকেন্ডে
+  [ ] Payment records correct (cash + partial + due)
+  [ ] Financial report = নিজের হাতের হিসাব
+  [ ] Table session closes correctly
+  [ ] PWA installs on an Android phone
+  [ ] No secret keys exposed (Cloudflare variables এ শুধু VITE_; GitHub এ
+      কোনো .env নেই)
+  [ ] supabase/verify_deployment.sql সব ok
+  [ ] Nightly backup সবুজ + একবার restore drill করা
+  বিস্তারিত: docs/PRODUCTION_CHECKLIST.md
+
+
+================================================================================
+APPENDIX B — ALL COMMANDS IN ONE PLACE
+================================================================================
+Local
+  npm ci                         dependencies install
+  npm run dev                    local app (http://localhost:5173)
+  npm run test:all               সব test + build, summary সহ
+  npm run lint | typecheck | test | test:db | build | test:e2e
+  npm run preview                build করা app local এ দেখা (port 4173)
+Supabase (Docker ছাড়া)
+  npx supabase login
+  npx supabase link --project-ref YOUR-PROJECT-REF
+  npx supabase migration list
+  npx supabase db push
+  npx supabase functions deploy FUNCTION-NAME --use-api
+  npx supabase secrets set AUTH_IDENTIFIER_DOMAIN=... ALLOWED_ORIGINS=...
+  npx supabase secrets list
+First admin
+  npm run bootstrap:admin        (.env.bootstrap.local দিয়ে, তারপর file delete)
+Git
+  git add . ; git commit -m "message" ; git push
+Backup (Chapter 13)
+  pg_dump ... --data-only --schema=public ...
+  pg_dump ... --data-only --table=auth.users --table=auth.identities ...
+  age -r age1... -o file.age file
+================================================================================

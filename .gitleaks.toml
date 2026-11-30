@@ -1,0 +1,18 @@
+# gitleaks configuration (used by the CI secret scan). Default rules + an allowlist for DEV/TEST-ONLY files that
+# contain throwaway local credentials (embedded test PostgreSQL, local PostgREST, demo seed passwords).
+# Never add a real credential to any file — this allowlist does not make that safe.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "local test fixtures only"
+paths = [
+  '''tests/db/support/global-setup\.ts''',
+  '''scripts/local-stack/.*''',
+  '''supabase/seed\.sql''',
+  '''supabase/tests/support/.*''',
+  '''tests/e2e/.*''',
+  '''\.env\.example''',
+  '''\.env\.bootstrap\.example''',
+  '''supabase/functions/\.env\.example''',
+]

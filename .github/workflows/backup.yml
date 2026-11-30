@@ -1,0 +1,75 @@
+name: backup
+
+# The Supabase FREE plan has NO automatic backups (https://supabase.com/docs/guides/platform/backups).
+# This workflow makes a nightly, ENCRYPTED logical backup in exactly the format docs/BACKUP_AND_RECOVERY.md restores:
+#   data-public.sql   all application data (schema public)
+#   data-auth.sql     login accounts only (auth.users + auth.identities; passwords are bcrypt hashes)
+#   schema.sql        schema snapshot for reference (the real schema comes from supabase/migrations)
+# Required repository secrets (Settings → Secrets and variables → Actions):
+#   BACKUP_DATABASE_URL   Supabase → Connect → "Session pooler" connection string (contains the DB password — secret)
+#   BACKUP_AGE_RECIPIENT  your age PUBLIC key (age1…). The private key stays offline with you; without it nobody can read the backup.
+# Optional (off-site copy to S3-compatible storage such as Cloudflare R2 or Backblaze B2):
+#   BACKUP_S3_ENDPOINT, BACKUP_S3_BUCKET, BACKUP_S3_KEY_ID, BACKUP_S3_SECRET
+# Without the S3 secrets the encrypted file is kept as a workflow artifact for 30 days (download it from the run page).
+on:
+  schedule:
+    - cron: '30 20 * * *'   # 02:30 Asia/Dhaka
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check required secrets
+        env:
+          DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          AGE_RECIPIENT: ${{ secrets.BACKUP_AGE_RECIPIENT }}
+        run: |
+          if [ -z "$DATABASE_URL" ] || [ -z "$AGE_RECIPIENT" ]; then
+            echo "::error::Set BACKUP_DATABASE_URL and BACKUP_AGE_RECIPIENT repository secrets (see docs/BACKUP_AND_RECOVERY.md)."; exit 1; fi
+      - name: Install PostgreSQL 17 client and age
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-17 age
+      - name: Dump and encrypt
+        env:
+          DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          AGE_RECIPIENT: ${{ secrets.BACKUP_AGE_RECIPIENT }}
+        run: |
+          set -euo pipefail
+          stamp=$(date -u +%Y-%m-%dT%H%M%SZ)
+          mkdir backup
+          pg_dump "$DATABASE_URL" --data-only --schema=public --no-owner --no-privileges --file=backup/data-public.sql
+          pg_dump "$DATABASE_URL" --data-only --table=auth.users --table=auth.identities --no-owner --no-privileges --file=backup/data-auth.sql
+          pg_dump "$DATABASE_URL" --schema-only --schema=public --schema=app --no-owner --no-privileges --file=backup/schema.sql
+          # Sanity check: refuse to upload an empty backup.
+          test "$(wc -c < backup/data-public.sql)" -gt 1000
+          tar -czf backup.tar.gz backup
+          age -r "$AGE_RECIPIENT" -o "restaurant-os-$stamp.tar.gz.age" backup.tar.gz
+          rm -rf backup backup.tar.gz
+          echo "FILE=restaurant-os-$stamp.tar.gz.age" >> "$GITHUB_ENV"
+      - name: Upload off-site (S3-compatible), if configured
+        if: ${{ env.FILE != '' }}
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET }}
+          AWS_DEFAULT_REGION: auto
+          S3_ENDPOINT: ${{ secrets.BACKUP_S3_ENDPOINT }}
+          S3_BUCKET: ${{ secrets.BACKUP_S3_BUCKET }}
+        run: |
+          if [ -z "$S3_BUCKET" ]; then echo "No S3 bucket configured — keeping the backup as a workflow artifact only."; exit 0; fi
+          aws s3 cp "$FILE" "s3://$S3_BUCKET/daily/$FILE" --endpoint-url "$S3_ENDPOINT"
+          if [ "$(date -u +%d)" = "01" ]; then aws s3 cp "$FILE" "s3://$S3_BUCKET/monthly/$FILE" --endpoint-url "$S3_ENDPOINT"; fi
+      - name: Keep as workflow artifact (encrypted)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.FILE }}
+          path: ${{ env.FILE }}
+          retention-days: 30
+          if-no-files-found: error

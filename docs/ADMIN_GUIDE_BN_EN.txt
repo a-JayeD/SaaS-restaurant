@@ -1,0 +1,110 @@
+================================================================================
+  RESTAURANT OS — PLATFORM ADMIN GUIDE (Bangla + English)
+================================================================================
+Version: 2026-11-30. তুমি (platform admin) সব restaurant এর account পরিচালনা
+করো, কিন্তু কোনো restaurant এর order/bill/payment এর ভিতরে ঢুকতে পারো না
+(ইচ্ছাকৃত — tested)। Restaurant এর টাকার হিসাব শুধু owner দেখে।
+
+--------------------------------------------------------------------------------
+1. Admin account
+--------------------------------------------------------------------------------
+  * প্রথম admin: HOSTING_GUIDE Chapter 5 (one-time bootstrap)।
+  * শক্ত password (১২+), password manager এ। কাউকে দেবে না।
+  * একাধিক admin লাগলে প্রত্যেকের নিজের account (নিচে §8)।
+  * Note: admin এর জন্য MFA (দ্বিতীয় ধাপ) এই version এ app এ নেই — তাই
+    Supabase/GitHub/Cloudflare account এ অবশ্যই 2FA রাখো, আর admin login শুধু
+    নিজের device এ।
+
+--------------------------------------------------------------------------------
+2. Dashboard
+--------------------------------------------------------------------------------
+  প্ল্যাটফর্মের সারসংক্ষেপ: active/suspended restaurant, এই মাসের fee (due,
+  paid, outstanding), মোট staff, সাম্প্রতিক restaurant ও activity।
+
+--------------------------------------------------------------------------------
+3. নতুন restaurant
+--------------------------------------------------------------------------------
+  রেস্টুরেন্ট → নতুন → নাম, মালিকের নাম + মোবাইল, যোগাযোগ নম্বর, লোকেশন,
+  monthly fee, password (লেখো বা generate) → তৈরি করুন।
+  * Owner এর নম্বরে আগে থেকেই account থাকলে (অন্য restaurant এ) নতুন account
+    না বানিয়ে সেটাকেই এই restaurant এর owner করা হয়।
+  * কিছু fail করলে অর্ধেক কিছু থাকে না (login সহ rollback — tested)।
+  * Temporary password একবারই দেখায় → owner কে নিরাপদে দাও। প্রথম login এ
+    owner কে নতুন password বানাতে হয়।
+
+--------------------------------------------------------------------------------
+4. Restaurant পরিচালনা
+--------------------------------------------------------------------------------
+  Restaurant খুলে:
+  * Edit: নাম, যোগাযোগ, ঠিকানা, fee।
+  * Suspend (কারণ লিখতে হয়): staff login করতে পারে না ("প্রবেশ বন্ধ আছে"),
+    QR menu "পাওয়া যাচ্ছে না" দেখায়। Data সব থাকে। ফি বাকি বা চুক্তি শেষ।
+  * Archive: স্থায়ীভাবে বন্ধ (data থাকে)।
+  * Restore: আবার active।
+  * Menu code (QR link) কখনো বদলায় না।
+  * Owners: password reset (নতুন temporary password + পুরোনো device logout),
+    login phone বদলানো, আরেকজন owner যোগ, owner account নিষ্ক্রিয়।
+    শেষ সক্রিয় owner কে সরানো যায় না।
+
+--------------------------------------------------------------------------------
+5. Fee ledger (মাসিক ফি)
+--------------------------------------------------------------------------------
+  ফি → মাস বেছে নাও → "generate" (প্রতিটা active restaurant এর জন্য সেই মাসের
+  record; প্রতি মাসের শুরুতে রাতের maintenance job নিজেও বানায়) → টাকা পেলে
+  "record payment" (method, তারিখ, note) → মাফ করলে waive।
+  এই fee শুধু তোমার আর restaurant এর মধ্যের হিসাব — app কোনো online payment
+  নেয় না।
+
+--------------------------------------------------------------------------------
+6. Platform settings
+--------------------------------------------------------------------------------
+  * Support phone (login page এর "পাসওয়ার্ড ভুলে গেছেন?" এ দেখায়)।
+  * Maintenance banner (সব staff এর screen এ বার্তা)।
+  * Default monthly fee।
+
+--------------------------------------------------------------------------------
+7. সাপ্তাহিক admin কাজ (Free plan এ জরুরি)
+--------------------------------------------------------------------------------
+  [ ] GitHub → Actions → backup সবুজ? সপ্তাহে একবার manual backup
+      (HOSTING_GUIDE Ch.13)
+  [ ] Supabase → Usage: database size, egress, realtime (৭০% এ upgrade ভাবো)
+  [ ] Supabase project paused হয়নি তো? (ছুটির আগে বিশেষ খেয়াল)
+  [ ] Supabase → Logs: Edge Functions এ বারবার error?
+  [ ] ৩ মাসে একবার restore drill (BACKUP_AND_RECOVERY.md)
+
+--------------------------------------------------------------------------------
+8. দ্বিতীয় platform admin যোগ করা (সাবধানে)
+--------------------------------------------------------------------------------
+  App এ ইচ্ছা করে কোনো "admin বানাও" button নেই, আর bootstrap function একবার
+  admin হওয়ার পর বন্ধ। তাই database owner হিসেবে SQL Editor থেকে:
+  1. নতুন admin এর account: Authentication → Users → Add user → email
+     8801XXXXXXXXX@<AUTH_IDENTIFIER_DOMAIN>, password, Auto Confirm। (অথবা
+     সে যদি ইতিমধ্যে কোনো restaurant এর owner/staff হয়, তার account আছে।)
+  2. SQL Editor:
+       -- profile না থাকলে (নতুন account হলে) আগে:
+       insert into public.user_profiles (id, full_name, phone)
+       select id, 'FULL NAME', '+8801XXXXXXXXX' from auth.users
+       where email = '8801XXXXXXXXX@YOUR-IDENTIFIER-DOMAIN'
+       on conflict (id) do nothing;
+       -- admin role:
+       insert into public.platform_admins (user_id, note)
+       select id, 'added by <your name> on <date>' from auth.users
+       where email = '8801XXXXXXXXX@YOUR-IDENTIFIER-DOMAIN';
+  3. Verify: select * from public.platform_admins;  নতুন admin login করে দেখুক।
+  Admin সরানো: platform_admins row delete করা যায় না (audit trigger)। তার
+  account নিষ্ক্রিয় করো: SQL Editor →
+       update public.user_profiles set is_active = false where phone = '+8801XXXXXXXXX';
+  (সাথে সাথে সব access বন্ধ হয়।)
+
+--------------------------------------------------------------------------------
+9. Incident হলে
+--------------------------------------------------------------------------------
+  * কোনো staff এর phone হারালে: owner (বা তুমি owner এর জন্য) password reset
+    → পুরোনো device logout।
+  * Secret key ফাঁস হয়েছে মনে হলে: Supabase → API Keys → নতুন secret key,
+    পুরোনোটা delete; database password reset; GitHub secrets আপডেট।
+  * Project paused: dashboard → Restore।
+  * Data ভুল/হারানো: আগে কিছু লিখবে না — backup থেকে staging এ restore করে
+    দেখো কী হারিয়েছে (BACKUP_AND_RECOVERY.md)।
+  * সব restaurant এক database এ: বড় পরিবর্তন রাতে, backup নিয়ে, staging এ আগে।
+================================================================================
