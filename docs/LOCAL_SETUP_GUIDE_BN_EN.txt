@@ -2,7 +2,7 @@
   RESTAURANT OS — LOCAL SETUP GUIDE (Bangla + English)
   নিজের computer এ app চালানো ও test করা
 ================================================================================
-Version: 2026-11-30. Hosting (internet এ তোলা) এর জন্য: HOSTING_GUIDE_BN_EN.txt
+Version: 2026-11-30. Hosting (internet এ তোলা) এর জন্য: HOSTING_GUIDE_FULL_BN_EN.txt
 
 --------------------------------------------------------------------------------
 1. যা লাগবে

@@ -137,7 +137,7 @@ No **critical** defect (data loss, cross-tenant access, money miscalculation) wa
 ## 7. Deployment readiness
 
 - **Code and configuration: ready to deploy to a staging project and run a pilot**, following
-  `docs/HOSTING_GUIDE_BN_EN.txt`. Placeholders only; no secrets in the repository; secret key never in frontend config.
+  `docs/HOSTING_GUIDE_FULL_BN_EN.txt`. Placeholders only; no secrets in the repository; secret key never in frontend config.
 - **Before real transactions**: complete `docs/PRODUCTION_CHECKLIST.md` on the hosted system (functional smoke test,
   backup + restore drill) and use **Supabase Pro** for commercial operation.
 

@@ -1,0 +1,165 @@
+{
+  "title": "Restaurant OS: online hosting guide (GitHub + Supabase + Cloudflare Pages)",
+  "how_to_use": [
+    "Step 0 থেকে Step 7 পর্যন্ত ক্রমে করো। প্রতিটা step এর 'check' ঠিক হলে তবেই পরেরটায় যাও।",
+    "সব command VS Code এর terminal এ, project folder থেকে চালাবে।",
+    "YOUR-... লেখা জায়গায় নিজের value বসাবে।",
+    "VS Code এ লাইন লম্বা লাগলে Alt+Z চাপো (word wrap)।"
+  ],
+
+  "step_0_decide_first": {
+    "accounts": {
+      "github": "https://github.com",
+      "supabase": "https://supabase.com/dashboard",
+      "cloudflare": "https://dash.cloudflare.com"
+    },
+    "write_these_down": {
+      "APP_NAME": "Cloudflare project এর নাম। Website হবে https://YOUR-APP.pages.dev",
+      "LOGIN_DOMAIN": "YOUR-APP.pages.dev (নিজের domain থাকলে login.YOUR-DOMAIN.com)"
+    },
+    "warning": "প্রথম account বানানোর পর LOGIN_DOMAIN আর কখনো বদলাবে না। বদলালে সবার login নষ্ট হবে। .local / .test / .example চলবে না।"
+  },
+
+  "step_1_push_code_to_github": {
+    "commands": [
+      "git status",
+      "git add .",
+      "git commit -m \"Prepare for hosting\"",
+      "git push origin master"
+    ],
+    "warning": "git status এ .env.local বা .env.bootstrap.local দেখালে commit করবে না।",
+    "check": "GitHub এ master branch এ নতুন commit দেখা যাচ্ছে।"
+  },
+
+  "step_2_supabase_database": {
+    "create_project": {
+      "where": "Supabase → New project",
+      "region": "Mumbai অথবা Singapore (পরে বদলানো যায় না)",
+      "database_password": "Generate করে password manager এ রাখো",
+      "note": "Project আগেই বানানো থাকলে নতুন বানাবে না, নিচের command থেকে শুরু করো।"
+    },
+    "copy_these_values": {
+      "PROJECT_REF": "Project Settings → General → Project ID",
+      "PROJECT_URL": "https://YOUR-PROJECT-REF.supabase.co",
+      "PUBLISHABLE_KEY": "Project Settings → API Keys → Publishable key (sb_publishable_...)"
+    },
+    "commands": [
+      "npx supabase login",
+      "npx supabase link --project-ref YOUR-PROJECT-REF",
+      "npx supabase db push --remote",
+      "npx supabase migration list --remote"
+    ],
+    "warning": [
+      "--remote বাদ দেবে না। বাদ দিলে online database এর বদলে নিজের PC র database খোঁজে।",
+      "supabase/seed.sql কখনো online এ চালাবে না (এতে demo account আছে)।"
+    ],
+    "check": [
+      "migration list এ Local আর Remote দুই column এ 0001 থেকে 0020 আছে।",
+      "Supabase → SQL Editor এ supabase/verify_deployment.sql এর পুরো লেখা paste করে Run দাও: সব row এ ok = true।"
+    ]
+  },
+
+  "step_3_supabase_login_settings": {
+    "where": "Supabase → Authentication → Sign In / Providers",
+    "settings": {
+      "Allow new users to sign up": false,
+      "Email provider": true,
+      "Confirm email": false,
+      "Phone provider": false,
+      "Anonymous sign-ins": false,
+      "Minimum password length": 6,
+      "Password requirements": "No required characters"
+    }
+  },
+
+  "step_4_supabase_functions": {
+    "why": "Restaurant আর staff account তৈরি এগুলো দিয়ে হয়।",
+    "commands": [
+      "npx supabase functions deploy --use-api",
+      "npx supabase secrets set AUTH_IDENTIFIER_DOMAIN=YOUR-LOGIN-DOMAIN",
+      "npx supabase secrets set ALLOWED_ORIGINS=https://YOUR-APP.pages.dev"
+    ],
+    "check": "Supabase → Edge Functions এ ৫টা function আছে: admin-create-restaurant, admin-reset-owner-password, staff-create, staff-update-identity, staff-reset-password।"
+  },
+
+  "step_5_create_first_admin": {
+    "login_id_example": {
+      "phone": "01712345678",
+      "login_id": "8801712345678@YOUR-LOGIN-DOMAIN"
+    },
+    "a_add_user": {
+      "where": "Supabase → Authentication → Users → Add user → Create new user",
+      "Email": "8801XXXXXXXXX@YOUR-LOGIN-DOMAIN",
+      "Password": "কমপক্ষে ১২ অক্ষর",
+      "Auto Confirm User": true
+    },
+    "b_run_in_sql_editor": "select public.bootstrap_platform_admin('8801XXXXXXXXX@YOUR-LOGIN-DOMAIN', 'YOUR FULL NAME', '01XXXXXXXXX');",
+    "check": "Result এ একটা uuid এসেছে।"
+  },
+
+  "step_6_cloudflare_website": {
+    "open": [
+      "Cloudflare → Workers & Pages → Create application",
+      "page এর একদম নিচে Pages এর link চাপো (Get started / Continue to Pages)",
+      "Import an existing Git repository → GitHub → তোমার repo → Begin setup"
+    ],
+    "warning": "উপরের Worker option দিয়ে বানাবে না। এই project Pages এর জন্য সাজানো।",
+    "build_settings": {
+      "Project name": "YOUR-APP",
+      "Production branch": "master",
+      "Framework preset": "None",
+      "Build command": "npm run build",
+      "Build output directory": "dist",
+      "Root directory": ""
+    },
+    "environment_variables": {
+      "VITE_SUPABASE_URL": "https://YOUR-PROJECT-REF.supabase.co",
+      "VITE_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_...",
+      "VITE_APP_ORIGIN": "https://YOUR-APP.pages.dev",
+      "VITE_AUTH_IDENTIFIER_DOMAIN": "YOUR-LOGIN-DOMAIN",
+      "VITE_SUPPORT_PHONE": "+8801XXXXXXXXX",
+      "VITE_DEMO_MODE": "false"
+    },
+    "rules": [
+      "VITE_AUTH_IDENTIFIER_DOMAIN আর step 4 এর AUTH_IDENTIFIER_DOMAIN হুবহু এক হতে হবে।",
+      "Secret key (sb_secret_...) এখানে কখনো দেবে না।",
+      "Address এর শেষে / দেবে না।"
+    ],
+    "finish": "Save and Deploy",
+    "check": "Build log এ '✓ bundle budgets OK' আর deployment Success।"
+  },
+
+  "step_7_connect_and_test": {
+    "if_cloudflare_gave_a_different_address": [
+      "VITE_APP_ORIGIN ঠিক করে Cloudflare এ Retry deployment দাও।",
+      "আসল address দিয়ে ALLOWED_ORIGINS আবার set করো (step 4)।",
+      "LOGIN_DOMAIN বদলাবে না।"
+    ],
+    "site_url": "Supabase → Authentication → URL Configuration → Site URL = https://YOUR-APP.pages.dev",
+    "test_in_order": [
+      "https://YOUR-APP.pages.dev/login খোলে",
+      "Admin phone + password দিয়ে login হয়",
+      "Admin থেকে একটা restaurant তৈরি হয়",
+      "Owner login করে table আর menu item যোগ করতে পারে",
+      "অন্য phone থেকে QR scan করলে ওই restaurant এর menu খোলে"
+    ],
+    "warning": "শেষ test টা ঠিক না হওয়া পর্যন্ত QR code print করবে না।"
+  },
+
+  "if_something_fails": {
+    "npx : running scripts is disabled on this system": "npx এর জায়গায় npx.cmd লেখো।",
+    "db push: connection refused 127.0.0.1:54322": "--remote বাদ পড়েছে। npx supabase db push --remote চালাও।",
+    "Cloudflare build failed": "Log এর প্রথম error টা দেখো। নিজের PC তে npm ci তারপর npm run build চালিয়ে মিলাও।",
+    "App configuration is incomplete": "যে VITE_ variable এর নাম দেখাচ্ছে সেটা Cloudflare → Settings → Variables and Secrets এ যোগ করে Retry deployment দাও।",
+    "Login failed": "দুই জায়গার LOGIN_DOMAIN এক কিনা আর user এর email এ ঠিক সেই domain আছে কিনা দেখো।",
+    "ORIGIN_NOT_ALLOWED": "ALLOWED_ORIGINS এ website এর হুবহু address দাও (https:// সহ, শেষে / ছাড়া)।",
+    "Staff password error": "Supabase এ Minimum password length 6 আর No required characters করো।",
+    "Site was working, now nothing loads": "Free project ১ সপ্তাহ ব্যবহার না হলে pause হয়। Supabase dashboard থেকে Restore চাপো।"
+  },
+
+  "after_hosting": {
+    "update_website": "git push origin master দিলে Cloudflare নিজে নতুন version দেয়।",
+    "update_database": "আগে backup, তারপর npx supabase db push --remote",
+    "backup": "Supabase Free plan এ automatic backup নেই। আসল restaurant চালুর আগে docs/BACKUP_AND_RECOVERY.md দেখে backup চালু করো।"
+  }
+}

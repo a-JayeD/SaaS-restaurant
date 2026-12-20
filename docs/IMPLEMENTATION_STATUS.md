@@ -68,7 +68,7 @@ is a browser run against a live backend (realtime delivery, real Auth sessions, 
 ## 4. Incomplete / not verified
 
 0. **No hosted deployment has been performed or tested** (Supabase/Cloudflare accounts are the operator's). Follow
-   `docs/HOSTING_GUIDE_BN_EN.txt` and `docs/PRODUCTION_CHECKLIST.md`.
+   `docs/HOSTING_GUIDE_FULL_BN_EN.txt` and `docs/PRODUCTION_CHECKLIST.md`.
 1. **Browser run against a live backend.** `tests/e2e/full-flow.spec.ts` covers checklist items 1–19 through the real UI but
    was not executed: starting the Docker-free local stack (downloads and runs the PostgREST binary) was not permitted in
    this environment, and Docker is not installed. Run it with `supabase start` (see README) or `npm run local:stack`.

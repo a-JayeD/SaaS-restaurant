@@ -1,0 +1,11 @@
+.tmp
+.git
+dist
+dev-dist
+coverage
+playwright-report
+test-results
+.local-stack
+docs
+*.local
+*.log

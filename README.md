@@ -12,7 +12,8 @@ platform administration and a public QR menu with five templates. Bangla + Engli
 - **Docs (the contract):** [`docs/`](docs/README.md). Implementation status and verification evidence:
   [`docs/IMPLEMENTATION_STATUS.md`](docs/IMPLEMENTATION_STATUS.md) · audit: [`docs/FINAL_AUDIT_REPORT.md`](docs/FINAL_AUDIT_REPORT.md),
   [`docs/SECURITY_AUDIT.md`](docs/SECURITY_AUDIT.md).
-- **Deploy it (from zero, free tier):** [`docs/HOSTING_GUIDE_BN_EN.txt`](docs/HOSTING_GUIDE_BN_EN.txt) — GitHub + Supabase +
+- **Live app, Android APK, updates (short guide):** [`docs/HOSTING_GUIDE_BN_EN.txt`](docs/HOSTING_GUIDE_BN_EN.txt).
+- **Deploy it (from zero, free tier):** [`docs/HOSTING_GUIDE_FULL_BN_EN.txt`](docs/HOSTING_GUIDE_FULL_BN_EN.txt) — GitHub + Supabase +
   Cloudflare Pages, Bangla + English. Before real transactions: [`docs/PRODUCTION_CHECKLIST.md`](docs/PRODUCTION_CHECKLIST.md).
 
 ## Quick start (local)
@@ -94,11 +95,11 @@ key is never used by the frontend; Edge Functions receive it from Supabase autom
 
 ## Deploying
 
-Follow **[`docs/HOSTING_GUIDE_BN_EN.txt`](docs/HOSTING_GUIDE_BN_EN.txt)** (beginner, 17 chapters). In short:
+Follow **[`docs/HOSTING_GUIDE_FULL_BN_EN.txt`](docs/HOSTING_GUIDE_FULL_BN_EN.txt)** (beginner, 17 chapters). In short:
 
 1. **Supabase project** (region closest to Bangladesh, e.g. Mumbai or Singapore). Auth: sign-ups **off**, email
    confirmations **off**, minimum password length 6, no character requirements.
-2. `npx supabase link --project-ref <ref>` → `npx supabase db push` (migrations 0001–0020) → run
+2. `npx supabase link --project-ref <ref>` → `npx supabase db push --remote` (migrations 0001–0020) → run
    [`supabase/verify_deployment.sql`](supabase/verify_deployment.sql) in the SQL editor (every row `ok`) → deploy the five
    Edge Functions with `npx supabase functions deploy <name> --use-api` → `npx supabase secrets set AUTH_IDENTIFIER_DOMAIN=… ALLOWED_ORIGINS=…`.
    Later updates: staging first, backup first; `.github/workflows/deploy-db.yml` is manual-dispatch only.

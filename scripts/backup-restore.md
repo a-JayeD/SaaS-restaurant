@@ -1,7 +1,7 @@
 # Backup & restore runbook
 
 The complete, tested procedure now lives in **[docs/BACKUP_AND_RECOVERY.md](../docs/BACKUP_AND_RECOVERY.md)**
-(beginner version: docs/HOSTING_GUIDE_BN_EN.txt, chapter 13).
+(beginner version: docs/HOSTING_GUIDE_FULL_BN_EN.txt, chapter 13).
 
 Correction (Prompt 3): an earlier version of this file restored with `pg_restore --disable-triggers`. That needs a
 superuser, which the Supabase `postgres` role is not, so it would fail on a hosted project. The documented procedure

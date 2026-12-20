@@ -1,6 +1,6 @@
 # Backup and Recovery — technical reference
 
-Beginner walkthrough: `docs/HOSTING_GUIDE_BN_EN.txt`, chapter 13. Drill log: `scripts/backup-restore.md`.
+Beginner walkthrough: `docs/HOSTING_GUIDE_FULL_BN_EN.txt`, chapter 13. Drill log: `scripts/backup-restore.md`.
 
 ## 1. Facts that drive this design
 
@@ -73,7 +73,7 @@ the database stores only paths, so files restore 1:1 into buckets of the same na
 
 Into a **new** project (disaster) or the **staging** project (drill):
 
-1. Create the project; apply migrations (`npx supabase link --project-ref <ref>` → `npx supabase db push`); deploy Edge
+1. Create the project; apply migrations (`npx supabase link --project-ref <ref>` → `npx supabase db push --remote`); deploy Edge
    Functions; set secrets with the **original** `AUTH_IDENTIFIER_DOMAIN`. **Do not** run the admin bootstrap — admins
    come from the backup.
 2. Decrypt and unpack: `age -d -i key.txt -o b.tar.gz backup-….tar.gz.age && tar -xzf b.tar.gz`.

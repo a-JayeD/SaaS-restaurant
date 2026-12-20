@@ -19,7 +19,8 @@
     "test:all": "node scripts/test-all.mjs",
     "local:stack": "tsx scripts/local-stack/start.ts",
     "check:identifier-domain": "tsx scripts/check-identifier-domain.ts",
-    "bootstrap:admin": "tsx scripts/bootstrap-platform-admin.ts"
+    "bootstrap:admin": "tsx scripts/bootstrap-platform-admin.ts",
+    "deploy:web": "npm run build && npx -y wrangler@4 pages deploy dist --project-name restaurant-os-bd --branch master"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -71,5 +72,10 @@
     "react-router": "^8.5.3",
     "zod": "^4.6.7",
     "zustand": "^5.1.0"
+  },
+  "overrides": {
+    "workbox-build": {
+      "glob": "14.0.7"
+    }
   }
 }

@@ -25,7 +25,8 @@
 
 | Document | For | What it answers |
 |----------|-----|-----------------|
-| **[HOSTING_GUIDE_BN_EN.txt](HOSTING_GUIDE_BN_EN.txt)** | the operator (beginner) | Host the app from zero on GitHub + Supabase + Cloudflare Pages, 17 chapters, Bangla + English |
+| **[HOSTING_GUIDE_BN_EN.txt](HOSTING_GUIDE_BN_EN.txt)** | the operator | Short guide: first admin, installing the APK, updating the live app |
+| **[HOSTING_GUIDE_FULL_BN_EN.txt](HOSTING_GUIDE_FULL_BN_EN.txt)** | the operator (beginner) | Host the app from zero on GitHub + Supabase + Cloudflare Pages, 17 chapters, Bangla + English |
 | [LOCAL_SETUP_GUIDE_BN_EN.txt](LOCAL_SETUP_GUIDE_BN_EN.txt) | developers | Run and test the app on your own computer |
 | [DAILY_USER_GUIDE_BN_EN.txt](DAILY_USER_GUIDE_BN_EN.txt) | owners, waiters, chefs | Everyday use |
 | [ADMIN_GUIDE_BN_EN.txt](ADMIN_GUIDE_BN_EN.txt) | platform admin | Restaurants, owners, fees, weekly duties, adding admins, incidents |

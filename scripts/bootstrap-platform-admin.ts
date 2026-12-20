@@ -11,7 +11,7 @@
 //   and this script checks that first, so running it again does nothing.
 // - The secret key is used only for this run, in this process. It is never printed, stored or sent anywhere except
 //   to your own Supabase project URL.
-// Alternative without Node: see docs/HOSTING_GUIDE_BN_EN.txt chapter 5 (dashboard "Add user" + one SQL statement).
+// Alternative without Node: see docs/HOSTING_GUIDE_FULL_BN_EN.txt chapter 5 (dashboard "Add user" + one SQL statement).
 import { existsSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
 

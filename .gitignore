@@ -1,5 +1,6 @@
 node_modules
 dist
+.vercel
 dev-dist
 coverage
 .tmp
@@ -15,3 +16,11 @@ test-results
 .local-stack
 *.log
 supabase/functions/.env
+
+# wrangler files
+.wrangler
+.dev.vars*
+!.dev.vars.example
+
+# built APKs (shared directly, not through git)
+release

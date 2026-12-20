@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.restaurantosbd.app",
+      "sha256_cert_fingerprints": ["ED:EF:D3:DD:46:42:EA:4B:10:5E:5B:BD:27:BB:6B:59:BD:29:D7:FB:7D:95:0C:B7:15:E1:15:FC:8D:AA:00:24"]
+    }
+  }
+]
