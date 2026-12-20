@@ -1,14 +1,15 @@
 // S-WTR-07…11: make bill (select orders + adjust), bill preview, payment, receipt + table empty.
+import { useNav } from '@/lib/nav';
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { useParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { CheckSquare, HandCoins, Printer, Receipt, Square, Table as TableIcon, XCircle, Hourglass } from '@phosphor-icons/react';
-import { DataName, L, useI18n } from '@/i18n/i18n';
+import { DataName, L } from '@/i18n/i18n';
 import { useRestaurant } from '@/app/session';
 import { useBusyFlow, usePrefs } from '@/app/stores';
 import { useBillDetail, useOpenSessionForTable, useSessionDetail, useSettings } from '@/modules/api';
 import {
-  BottomActionBar, Button, Chip, ConfirmDialog, cx, EmptyState, ErrorState, LoadingList, Money, Page, TopBar,
+  BottomActionBar, Button, Chip, ConfirmDialog, cx, EmptyState, ErrorState, IconButton, LoadingList, Money, Page, TopBar,
 } from '@/components/ui';
 import { OrderStatusBadge, ReceiptView } from '@/components/domain';
 import { AdjustSheet, PinApprovalSheet, StageBadge, type DraftAdjustment } from '@/components/adjust';
@@ -19,7 +20,6 @@ import { rpc } from '@/lib/rpc';
 import { AppError } from '@/lib/errors';
 import { useIdempotencyKey } from '@/lib/idempotency';
 import { mulMoney, previewBillTotals, sumMoney } from '@/lib/money';
-import { play } from '@/lib/audio';
 import type { MessageKey } from '@/i18n/messages';
 import type { OrderItem, OrderStatus } from '@/types/domain';
 
@@ -34,9 +34,8 @@ function useBusyGuard() {
 export function MakeBill() {
   const r = useRestaurant();
   const { tableId = '' } = useParams();
-  const navigate = useNavigate();
+  const navigate = useNav();
   const qc = useQueryClient();
-  const { digits } = useI18n();
   useBusyGuard();
   const table = useOpenSessionForTable(r.id, tableId);
   const detail = useSessionDetail(r.id, table.data?.session_id);
@@ -70,7 +69,6 @@ export function MakeBill() {
         p_idempotency_key: idem.key,
       });
       idem.renew();
-      play('success');
       void qc.invalidateQueries({ queryKey: ['r', r.id] });
       navigate(`/waiter/bills/${res.bill_id}`, { replace: true });
     } catch (e) {
@@ -113,7 +111,7 @@ export function MakeBill() {
                   setSelected(next);
                 }} aria-pressed={on}>
                   {on ? <CheckSquare size={30} weight="fill" className="text-brand" aria-hidden /> : <Square size={30} className="text-ink-3" aria-hidden />}
-                  <span className="flex-1 text-[18px] font-bold">#{digits(String(o.order_no))} <span className="text-[14px] font-medium text-ink-2">· {o.created_by_name}</span></span>
+                  <span className="flex-1 text-[18px] font-bold">#{o.order_no} <span className="text-[14px] font-medium text-ink-2">· {o.created_by_name}</span></span>
                   <OrderStatusBadge status={o.status} />
                 </button>
                 <ul className="flex flex-col">
@@ -149,12 +147,12 @@ export function MakeBill() {
               {preview.serviceCharge > 0 && <div className="flex justify-between"><L k="service_charge" inline /><Money value={preview.serviceCharge} /></div>}
             </>
           )}
-          <div className="flex items-baseline justify-between"><span className="font-semibold"><L k="total" /></span><Money value={preview.total} className="text-[28px] font-extrabold" /></div>
+          <div className="flex items-baseline justify-between"><span className="font-semibold"><L k="total" /></span><Money value={preview.total} className="text-[28px] font-bold" /></div>
           <p className="mt-1 text-[12px] text-ink-3"><L k="bill_preview_note" inline /></p>
         </div>
       </Page>
       <BottomActionBar>
-        <Button size="xl" block icon={Receipt} label="generate_bill" loading={busy} disabled={!chosen.length} onClick={onGenerate} />
+        <Button size="xl" block className="justify-center" icon={Receipt} label="generate_bill" loading={busy} disabled={!chosen.length} onClick={onGenerate} />
       </BottomActionBar>
       <AdjustSheet open={!!editing} item={editing?.item ?? null} orderStatus={editing?.status ?? 'new'} existing={editing ? drafts[editing.item.id] : undefined} policy={policy}
         onClose={() => setEditing(null)}
@@ -176,7 +174,7 @@ const VOID_REASONS: MessageKey[] = ['rsn_wrong_bill', 'rsn_more_orders', 'rsn_ot
 export function WaiterBill() {
   const r = useRestaurant();
   const { billId = '' } = useParams();
-  const navigate = useNavigate();
+  const navigate = useNav();
   const qc = useQueryClient();
   const { data, isLoading, error, refetch } = useBillDetail(r.id, billId);
   const idem = useIdempotencyKey();
@@ -209,7 +207,6 @@ export function WaiterBill() {
     try {
       await rpc('collect_due_payment', { p_due_id: data.due!.id, p_amount: v.amount, p_method: v.method, p_reference: v.reference, p_amount_tendered: v.amount_tendered, p_idempotency_key: collectIdem.key });
       collectIdem.renew();
-      play('success');
       toast.success('collected_ok');
       setCollectOpen(false);
       void qc.invalidateQueries({ queryKey: ['r', r.id] });
@@ -222,7 +219,7 @@ export function WaiterBill() {
   };
   return (
     <>
-      <TopBar back={back} titleNode={<><L k="bill" inline /> #{b.bill_no}</>} right={<Button variant="ghost" icon={Printer} label="print" onClick={() => window.print()} />} />
+      <TopBar back={back} titleNode={<><L k="bill" inline /> #{b.bill_no}</>} right={<IconButton icon={Printer} label="print" onClick={() => window.print()} />} />
       <Page>
         <ReceiptView detail={data} showStamp={b.status !== 'open'} />
         {b.status === 'open' && (
@@ -231,11 +228,11 @@ export function WaiterBill() {
       </Page>
       <BottomActionBar>
         {b.status === 'open' ? (
-          <Button size="xl" block variant="success" icon={HandCoins} label="receive_payment" onClick={() => navigate(`/waiter/bills/${b.id}/pay`)} />
+          <Button size="xl" block className="justify-center" variant="success" icon={HandCoins} label="receive_payment" onClick={() => navigate(`/waiter/bills/${b.id}/pay`)} />
         ) : data.due?.status === 'open' && sessionOpen ? (
-          <Button size="xl" block variant="primary" icon={Hourglass} label="collect_due_now" onClick={() => setCollectOpen(true)} />
+          <Button size="xl" block className="justify-center" variant="primary" icon={Hourglass} label="collect_due_now" onClick={() => setCollectOpen(true)} />
         ) : (
-          <Button size="xl" block variant="neutral" icon={TableIcon} label="back_to_table" onClick={() => navigate(back)} />
+          <Button size="xl" block className="justify-center" variant="neutral" icon={TableIcon} label="back_to_table" onClick={() => navigate(back)} />
         )}
       </BottomActionBar>
       <ConfirmDialog open={voidOpen} onClose={() => setVoidOpen(false)} onConfirm={(reason) => void doVoid(reason)} busy={busy}
@@ -248,7 +245,7 @@ export function WaiterBill() {
 export function WaiterPay() {
   const r = useRestaurant();
   const { billId = '' } = useParams();
-  const navigate = useNavigate();
+  const navigate = useNav();
   const qc = useQueryClient();
   useBusyGuard();
   const { data, isLoading, error, refetch } = useBillDetail(r.id, billId);
@@ -259,7 +256,6 @@ export function WaiterPay() {
     try {
       await rpc('settle_bill', { p_bill_id: billId, p_payments: p.payments, p_due: p.due, p_idempotency_key: idem.key });
       idem.renew();
-      play('success');
       toast.success('payment_saved');
       void qc.invalidateQueries({ queryKey: ['r', r.id] });
       navigate(`/waiter/bills/${billId}/receipt`, { replace: true });
@@ -289,7 +285,7 @@ export function WaiterPay() {
 export function WaiterReceipt() {
   const r = useRestaurant();
   const { billId = '' } = useParams();
-  const navigate = useNavigate();
+  const navigate = useNav();
   const prefs = usePrefs();
   const { data, isLoading, error, refetch } = useBillDetail(r.id, billId);
   const session = useSessionDetail(r.id, data?.session?.status === 'open' ? data.session.id : null);

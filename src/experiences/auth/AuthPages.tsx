@@ -1,8 +1,9 @@
 // S-AUTH-01…04: one login screen for everyone (phone + password, no role selection, no registration).
 import { useEffect, useRef, useState } from 'react';
-import { Navigate, useNavigate, useSearchParams } from 'react-router';
+import { Navigate, useSearchParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { CaretRight, DownloadSimple, LockKey, Phone, ShieldCheck, SignOut, Storefront, Translate, WarningCircle } from '@phosphor-icons/react';
+import { ArrowLeft, CaretRight, Check, DownloadSimple, LockKey, Phone, ShieldCheck, SignIn, SignOut, Storefront, WarningCircle } from '@phosphor-icons/react';
+import { useNav } from '@/lib/nav';
 import { L, useI18n } from '@/i18n/i18n';
 import { supabase } from '@/lib/supabase';
 import { identifierFor, normalizeBdMobile } from '@/lib/phone';
@@ -10,27 +11,16 @@ import { env } from '@/lib/env';
 import { rpc } from '@/lib/rpc';
 import { useInstallPrompt } from '@/lib/device';
 import { accessibleWorkspaces, landingPath, signOut, useAuth, useMe, type ActiveWorkspace } from '@/app/session';
-import { usePrefs, useWorkspaceStore } from '@/app/stores';
+import { useWorkspaceStore } from '@/app/stores';
 import { useDestination, FullScreenSpinner } from '@/app/guards';
-import { Button, Card, Field, PasswordInput, PhoneInput, Sheet, cx } from '@/components/ui';
+import { Button, Card, Field, IconButton, IconTile, PasswordInput, PhoneInput, Sheet, cx } from '@/components/ui';
+import { LanguageToggle } from '@/components/language-toggle';
 import { toast } from '@/components/toast';
 import { publicImageUrl } from '@/lib/storage';
 
-function LanguageToggle() {
-  const { mode, s } = useI18n();
-  const set = usePrefs((s) => s.set);
-  const next = mode === 'bn_en' ? 'en' : mode === 'en' ? 'bn' : 'bn_en';
-  return (
-    <button className="btn btn-neutral min-h-12 px-3 text-[14px]" onClick={() => set({ lang: next })} aria-label={s('language')}>
-      <Translate size={20} aria-hidden />
-      {mode === 'bn_en' ? 'বাংলা + EN' : mode === 'en' ? 'English' : 'বাংলা'}
-    </button>
-  );
-}
-
 export function LoginPage() {
   const { s } = useI18n();
-  const navigate = useNavigate();
+  const navigate = useNav();
   const qc = useQueryClient();
   const [params] = useSearchParams();
   const { session, ready } = useAuth();
@@ -91,17 +81,14 @@ export function LoginPage() {
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col px-5 pb-8 pt-[calc(16px+var(--safe-top))]">
-      <div className="flex items-center justify-between">
-        <span className="text-[15px] font-extrabold text-brand"><L k="app_name" inline /></span>
-        <LanguageToggle />
+      <div className="flex items-center justify-end"><LanguageToggle /></div>
+      {env.isDemo && <p className="mt-3 rounded-2xl bg-warn-tint px-3 py-1.5 text-center text-[14px] font-bold text-warn-ink"><L k="demo_ribbon" inline /></p>}
+      <div className="stagger mb-7 mt-9 flex flex-col items-center text-center">
+        <img src="/favicon.svg" alt="" width={92} height={92} className="mb-4 rounded-[26px] shadow-[var(--shadow-brand)]" />
+        <p className="text-[34px] font-bold leading-tight"><L k="app_name" /></p>
+        <p className="mt-2 text-ink-2"><L k="login_subtitle" /></p>
       </div>
-      {env.isDemo && <p className="mt-2 rounded-xl bg-warn-tint px-3 py-1 text-center text-[13px] font-bold text-warn-ink"><L k="demo_ribbon" inline /></p>}
-      <div className="mb-6 mt-10 flex flex-col items-center text-center">
-        <div className="mb-4 flex h-20 w-20 items-center justify-center rounded-[26px] bg-brand text-white shadow-[var(--shadow-e2)]"><Storefront size={44} weight="fill" aria-hidden /></div>
-        <h1 className="text-[28px] font-bold"><L k="login_title" /></h1>
-        <p className="mt-1 text-ink-2"><L k="login_subtitle" /></p>
-      </div>
-      <form onSubmit={submit} className={cx('frost p-5', shake && 'shake')} noValidate>
+      <form onSubmit={submit} className={cx('frost p-5', shake ? 'shake' : 'rise')} noValidate>
         <Field label="phone" htmlFor="phone" error={error === 'phone_invalid' ? 'phone_invalid' : null}>
           <PhoneInput id="phone" value={phone} onChange={setPhone} invalid={error === 'phone_invalid'} autoFocus />
         </Field>
@@ -114,20 +101,20 @@ export function LoginPage() {
           </p>
         )}
         {waitS > 0 && <p className="mb-3 text-[14px] font-semibold text-warn"><L k="login_wait" vars={{ s: waitS }} inline /></p>}
-        <Button type="submit" size="lg" block icon={LockKey} label="login_button" loading={busy} disabled={!phone || !password || waitS > 0} />
-        <button type="button" className="btn btn-ghost mt-2 w-full" onClick={() => setForgot(true)}><L k="forgot_password" inline /></button>
+        <Button type="submit" size="xl" block className="justify-center" icon={SignIn} label="login_button" loading={busy} disabled={!phone || !password || waitS > 0} />
+        <button type="button" className="btn btn-ghost mt-2 w-full text-center" onClick={() => setForgot(true)}><L k="forgot_password" inline /></button>
       </form>
-      <p className="mt-4 text-center text-[13px] text-ink-2"><L k="no_registration" /></p>
+      <p className="mt-4 text-center text-[14px] text-ink-2"><L k="no_registration" /></p>
       {install.available && <Button className="mx-auto mt-4" variant="neutral" icon={DownloadSimple} label="install_app" onClick={() => void install.install()} />}
       <Sheet open={forgot} onClose={() => setForgot(false)} title="forgot_password">
         <div className="flex flex-col gap-3">
           <Card><L k="forgot_staff" /></Card>
           <Card><L k="forgot_owner" /></Card>
-          {env.supportPhone && <a className="btn btn-primary btn-lg w-full" href={`tel:${env.supportPhone}`}><Phone size={26} weight="fill" aria-hidden /><L k="call_support" /></a>}
+          {env.supportPhone && <a className="btn btn-primary btn-lg w-full" href={`tel:${env.supportPhone}`}><Phone size={24} weight="bold" aria-hidden /><L k="call_support" /></a>}
           <Button variant="neutral" size="lg" block label="close" onClick={() => setForgot(false)} />
         </div>
       </Sheet>
-      <span className="sr-only">{s('login_title')}</span>
+      <h1 className="sr-only">{s('login_title')}</h1>
     </main>
   );
 }
@@ -138,7 +125,7 @@ function workspaceTitle(w: ActiveWorkspace) {
 
 export function WorkspacePage() {
   const { data: me, isLoading } = useMe();
-  const navigate = useNavigate();
+  const navigate = useNav();
   const qc = useQueryClient();
   const { activeId, setActive } = useWorkspaceStore();
   if (isLoading) return <FullScreenSpinner />;
@@ -151,18 +138,19 @@ export function WorkspacePage() {
   };
   return (
     <main className="mx-auto min-h-dvh max-w-lg px-5 pb-10 pt-[calc(24px+var(--safe-top))]">
-      <h1 className="mb-1 text-[26px] font-bold"><L k="workspace_title" /></h1>
-      <p className="mb-6 text-ink-2">{me?.profile?.full_name}</p>
-      <div className="flex flex-col gap-3">
+      <div className="mb-6 flex justify-end"><LanguageToggle /></div>
+      <h1 className="rise mb-1 text-[30px] font-bold leading-tight"><L k="workspace_title" /></h1>
+      <p className="mb-6 text-[18px] text-ink-2">{me?.profile?.full_name}</p>
+      <div className="stagger flex flex-col gap-3">
         {list.map((w) => (
           <button key={w.id} onClick={() => open(w)}
-            className={cx('frost flex min-h-[84px] items-center gap-4 p-4 text-left', w.id === activeId && 'ring-2 ring-brand')}>
+            className={cx('frost press flex min-h-[88px] items-center gap-4 p-4 text-left', w.id === activeId && 'ring-2 ring-brand')}>
             {w.kind === 'admin' ? (
-              <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-ink text-white"><ShieldCheck size={32} weight="fill" aria-hidden /></span>
+              <IconTile icon={ShieldCheck} tone="due" size={56} />
             ) : w.logo_path ? (
               <img src={publicImageUrl(w.logo_path)!} alt="" className="h-14 w-14 rounded-2xl object-cover" />
             ) : (
-              <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-tint text-brand"><Storefront size={32} weight="fill" aria-hidden /></span>
+              <IconTile icon={Storefront} size={56} />
             )}
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[19px] font-bold">{w.kind === 'admin' ? <L k="platform_console" /> : workspaceTitle(w)}</span>
@@ -179,7 +167,7 @@ export function WorkspacePage() {
 
 export function ChangePasswordPage() {
   const { data: me } = useMe();
-  const navigate = useNavigate();
+  const navigate = useNav();
   const qc = useQueryClient();
   const forced = !!me?.profile?.must_change_password;
   const isOwnerOrAdmin = !!me && (me.is_platform_admin || me.workspaces.some((w) => w.role === 'owner'));
@@ -210,27 +198,30 @@ export function ChangePasswordPage() {
   };
   return (
     <main className="mx-auto min-h-dvh max-w-md px-5 pb-10 pt-[calc(24px+var(--safe-top))]">
-      {!forced && <Button variant="ghost" label="back" onClick={() => navigate(-1)} />}
-      <h1 className="mb-1 mt-2 text-[26px] font-bold"><L k="change_password" /></h1>
+      <div className="mb-6 flex items-center justify-between">
+        {forced ? <span /> : <IconButton variant="neutral" icon={ArrowLeft} label="back" onClick={() => navigate(-1)} />}
+        <LanguageToggle />
+      </div>
+      <h1 className="rise mb-5 text-[30px] font-bold leading-tight"><L k="change_password" /></h1>
       {forced && <p className="mb-4 rounded-xl bg-warn-tint px-3 py-2 font-semibold text-warn-ink"><L k="change_password_forced" /></p>}
-      <form onSubmit={submit} className="frost p-5" noValidate>
+      <form onSubmit={submit} className="frost rise p-5" noValidate>
         <Field label="new_password" vars={{ n: min }} error={touched && tooShort ? 'password_min' : null}>
           <PasswordInput value={pw} onChange={setPw} autoComplete="new-password" />
         </Field>
         <Field label="confirm_password" error={touched && mismatch ? 'password_mismatch' : null}>
           <PasswordInput value={pw2} onChange={setPw2} autoComplete="new-password" />
         </Field>
-        <Button type="submit" size="lg" block label="save" loading={busy} />
+        <Button type="submit" size="lg" block className="justify-center" icon={Check} label="save" loading={busy} />
       </form>
       {forced && <Button className="mt-6" variant="neutral" block icon={SignOut} label="logout" onClick={async () => { await signOut(); navigate('/login', { replace: true }); }} />}
-      <p className="mt-3 text-center text-[13px] text-ink-2"><L k="password_min" vars={{ n: min }} inline /></p>
+      <p className="mt-3 text-center text-[14px] text-ink-2"><L k="password_min" vars={{ n: min }} inline /></p>
     </main>
   );
 }
 
 export function BlockedPage() {
   const { data: me, refetch, isFetching } = useMe();
-  const navigate = useNavigate();
+  const navigate = useNav();
   const ref = useRef(false);
   const reason = !me?.profile?.is_active ? 'blocked_profile'
     : me.workspaces.some((w) => w.restaurant_status !== 'active') ? 'blocked_suspended'
@@ -242,7 +233,7 @@ export function BlockedPage() {
   }, [me, navigate]);
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center px-6 text-center">
-      <div className="mb-5 flex h-24 w-24 items-center justify-center rounded-full bg-bad-tint text-bad"><LockKey size={52} weight="fill" aria-hidden /></div>
+      <div className="pop mb-5 flex h-24 w-24 items-center justify-center rounded-[32px] bg-bad-tint text-bad"><LockKey size={52} weight="duotone" aria-hidden /></div>
       <h1 className="text-[26px] font-bold"><L k="blocked_title" /></h1>
       <p className="mt-2 text-[17px]"><L k={reason} /></p>
       <p className="mt-2 text-ink-2"><L k="blocked_help" /></p>

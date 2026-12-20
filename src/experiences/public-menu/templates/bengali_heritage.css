@@ -1,28 +1,51 @@
-.t-heritage { --cream: #FAF3E3; --terra: #B5502F; --green: #1F5135; --mustard: #D9A21B; --ink: #2b1d14;
-  background: var(--cream); color: var(--ink); min-height: 100dvh;
-  background-image: radial-gradient(circle at 1px 1px, rgba(181,80,47,.08) 1px, transparent 0); background-size: 14px 14px; }
-.t-heritage .pm-item-name, .t-heritage .pm-title, .t-heritage .pm-cat-title { font-family: "Noto Serif Bengali", Georgia, serif; }
-.bh-head { position: relative; overflow: hidden; }
-.bh-alpona { position: absolute; left: -36px; bottom: -40px; width: 120px; height: 120px; opacity: .28; pointer-events: none; z-index: 0; }
-.bh-head .pm-header { position: relative; z-index: 1; }
-.t-heritage .pm-title { color: var(--terra); font-size: 1.9rem; font-weight: 600; }
-.t-heritage .pm-tagline { color: var(--green); }
-.t-heritage .pm-lang button[aria-pressed="true"] { background: var(--green); color: #fff; border-color: var(--green); }
-.t-heritage .pm-catnav { background: color-mix(in srgb, var(--cream) 94%, transparent); }
-.t-heritage .pm-catnav a[aria-current="true"] { background: var(--terra); color: #fff; border-color: var(--terra); }
-.bh-section { padding: 14px; margin-bottom: 18px; border-radius: 18px; background: rgba(255,255,255,.55);
-  border: 2px dashed color-mix(in srgb, var(--terra) 55%, transparent); outline: 2px solid color-mix(in srgb, var(--green) 25%, transparent); outline-offset: 3px; }
-.t-heritage .pm-cat-title { color: var(--green); font-size: 1.45rem; }
-.t-heritage .pm-cat-title::after { content: ""; display: block; height: 6px; margin-top: 6px;
-  background: repeating-linear-gradient(90deg, var(--terra) 0 8px, transparent 8px 13px, var(--mustard) 13px 17px, transparent 17px 22px); border-radius: 3px; }
-.bh-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-@media (max-width: 359px) { .bh-grid { grid-template-columns: 1fr; } }
-@media (min-width: 720px) { .bh-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-.bh-card { display: flex; flex-direction: column; text-align: left; border-radius: 16px; overflow: hidden;
-  background: linear-gradient(180deg, #fffaf0, #f7ecd6); border: 1px solid color-mix(in srgb, var(--terra) 35%, transparent); }
-.bh-img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-bottom: 3px solid var(--terra); }
-.bh-body { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 4px; flex: 1; }
-.bh-name { font-weight: 600; }
-.bh-desc { font-size: .85rem; opacity: .75; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.bh-foot { margin-top: auto; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-.t-heritage .pm-price { color: var(--terra); font-weight: 800; }
+.menu-bengali_heritage {
+  --pm-bg: #fdf3dc; --pm-ink: #2a1410; --pm-soft: #6f4f40; --pm-accent: #b8102c; --pm-line: #e5c98f; --pm-radius: 26px;
+  --pm-body: "Anek Bangla Variable", system-ui, "Noto Sans Bengali", sans-serif; --pm-title-font: "Galada", var(--pm-body);
+  --nb-scallops: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='30'%3E%3Cpath d='M0 0h48v6a24 22 0 0 1-48 0Z' fill='%23128a4c'/%3E%3Cpath d='M0 0h48v2a24 17 0 0 1-48 0Z' fill='%23ffc42e'/%3E%3Cpath d='M0 0h48a24 11 0 0 1-48 0Z' fill='%23b8102c'/%3E%3Ccircle cx='24' cy='23' r='2' fill='%23fff3d6'/%3E%3C/svg%3E");
+  --nb-blossom: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-50 -50 100 100'%3E%3Cg%3E%3Ccircle r='38'/%3E%3Ccircle cy='-35' r='15'/%3E%3Ccircle cy='35' r='15'/%3E%3Ccircle cx='-35' r='15'/%3E%3Ccircle cx='35' r='15'/%3E%3Ccircle cx='24.7' cy='-24.7' r='15'/%3E%3Ccircle cx='-24.7' cy='-24.7' r='15'/%3E%3Ccircle cx='24.7' cy='24.7' r='15'/%3E%3Ccircle cx='-24.7' cy='24.7' r='15'/%3E%3C/g%3E%3C/svg%3E");
+  color: var(--pm-ink); font-family: var(--pm-body); min-height: 100dvh; overflow-x: clip;
+  background: #fdf3dc radial-gradient(circle at 2px 2px, rgba(184, 16, 44, .13) 1px, transparent 1.4px) 0 0 / 14px 14px;
+}
+.nb-head { position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; text-align: center; padding: 16px 20px 0; color: #fff3d6; background: #b8102c; }
+.nb-rays { position: absolute; left: 50%; bottom: -40vmax; width: 200vmax; height: 200vmax; margin-left: -100vmax; margin-bottom: -60vmax; border-radius: 50%; background: repeating-conic-gradient(#d31b36 0 6deg, transparent 6deg 12deg); animation: nb-spin 3.2s cubic-bezier(.16, 1, .3, 1) both; }
+@keyframes nb-spin { from { transform: rotate(-38deg); } }
+.nb-head > :not(.nb-rays):not(.nb-f) { position: relative; z-index: 1; }
+.nb-f { position: absolute; animation: nb-bloom 1.5s cubic-bezier(.22, 1.3, .36, 1) both; }
+.nb-f1 { left: -88px; bottom: -58px; } .nb-f2 { right: -88px; bottom: -58px; animation-delay: .12s; }
+@keyframes nb-bloom { from { transform: rotate(-120deg) scale(.2); opacity: 0; } }
+.nb-lang { background: rgba(42, 10, 18, .55); align-self: flex-end; }
+.nb-lang button[aria-pressed="true"] { background: #ffc42e; color: #2a0a12; }
+.nb-logo { width: 84px; height: 84px !important; object-fit: cover; border-radius: 50%; border: 4px solid #ffc42e; box-shadow: 0 0 0 3px #128a4c; margin-top: 8px; }
+.nb-head h1 { font-family: var(--pm-title-font); font-size: clamp(2.9rem, 15vw, 5rem); line-height: 1.22; margin-top: 10px; color: #ffd23f; text-shadow: 0 1px 0 #2a0a12, 1px 2px 0 #2a0a12, 2px 4px 0 #2a0a12, 3px 5px 0 #0f7a43; text-wrap: balance; animation: nb-pop .9s .1s cubic-bezier(.34, 1.56, .64, 1) both; }
+@keyframes nb-pop { from { transform: scale(.7); opacity: 0; } }
+.nb-alt { font-weight: 700; font-size: 1.2rem; }
+.nb-tagline { font-size: 1.1rem; font-weight: 500; max-width: 24ch; margin-top: 2px; text-wrap: balance; }
+.nb-lotus { margin-top: 14px; max-width: 76vw; transform-origin: 50% 100%; animation: nb-grow 1.1s .2s cubic-bezier(.34, 1.4, .64, 1) both; }
+@keyframes nb-grow { from { transform: scale(.4, 0); } }
+.nb-scallop { height: 30px; background: var(--nb-scallops) 50% 0 / 48px 30px repeat-x; position: relative; }
+.nb-contact { justify-content: center; padding: 6px 16px; font-weight: 600; font-size: 1.02rem; }
+
+.menu-bengali_heritage .pm-catnav { background: #fdf3dc; padding: 8px 14px; gap: 6px; }
+.menu-bengali_heritage .pm-catnav a { font-size: 1.08rem; font-weight: 700; padding: 0 16px; border-radius: 14px; color: #8d0d22; }
+.menu-bengali_heritage .pm-catnav a[aria-current] { background: #0f7a43; color: #fff3d6; }
+
+.nb-cloth { position: relative; margin: 34px 0 44px; padding: 40px 14px 12px; border-radius: 24px; background: #fffaf0; border: 2.5px dashed #b8102c; box-shadow: 0 0 0 6px #fffaf0, 0 0 0 8px #0f7a43, 0 16px 34px -18px rgba(90, 30, 10, .5); scroll-margin-top: 104px; }
+.menu-bengali_heritage .pm-cat-title { width: fit-content; min-width: 190px; max-width: 100%; margin: -70px auto 6px; text-align: center; font-family: var(--pm-title-font); font-size: 1.75rem; line-height: 1.15; color: #fff3d6; background: #b8102c; padding: 8px 40px 9px; clip-path: polygon(0 0, 100% 0, calc(100% - 16px) 50%, 100% 100%, 0 100%, 16px 50%); }
+.menu-bengali_heritage .pm-cat-title small { font-family: var(--pm-body); font-size: .92rem; line-height: 1.2; color: #ffd98a; }
+.nb-cloth ul { display: grid; }
+.nb-cloth li + li { background: repeating-linear-gradient(90deg, #e0a94a 0 9px, transparent 9px 16px) 0 0 / 100% 2px no-repeat; }
+.nb-row { display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px 0; transition: transform .3s cubic-bezier(.34, 1.56, .64, 1); }
+.nb-row:active { transform: scale(.97); }
+.nb-plate { position: relative; width: 108px; height: 108px; flex-shrink: 0; background: #ffc42e; -webkit-mask: var(--nb-blossom) center / 100% no-repeat; mask: var(--nb-blossom) center / 100% no-repeat; }
+.nb-plate img { position: absolute; inset: 5px; width: calc(100% - 10px); height: calc(100% - 10px) !important; object-fit: cover; -webkit-mask: var(--nb-blossom) center / 100% no-repeat; mask: var(--nb-blossom) center / 100% no-repeat; }
+.nb-cloth li:nth-child(3n + 2) .nb-plate { background: #0f7a43; }
+.nb-cloth li:nth-child(3n) .nb-plate { background: #e0245e; }
+.nb-bud { width: 44px; height: 44px; flex-shrink: 0; }
+.nb-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.nb-name .pm-item-name { font-size: 1.25rem; line-height: 1.25; font-weight: 750; }
+.nb-name .pm-item-alt { font-size: .98rem; opacity: 1; color: var(--pm-soft); }
+.nb-desc { font-size: 1rem; line-height: 1.4; color: var(--pm-soft); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.nb-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.nb-foot .pm-price { background: #b8102c; color: #fff3d6; font-weight: 750; font-size: 1.1rem; line-height: 1.35; padding: 3px 12px; border-radius: 8px; rotate: -2deg; box-shadow: 2px 2px 0 #ffc42e; }
+.nb-none .nb-plate, .nb-none .nb-name, .nb-none .nb-desc, .nb-none .pm-price, .nb-none .nb-bud { opacity: .5; filter: grayscale(.9); }
+.menu-bengali_heritage .pm-sheet-name { font-weight: 400; font-size: 2rem; }

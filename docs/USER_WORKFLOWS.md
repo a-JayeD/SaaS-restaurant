@@ -231,11 +231,7 @@ Shown on the owner dashboard until completed (each item links to its screen):
 
 ### W-26 Direct (manual) sale
 
-1. Dashboard quick action **সরাসরি বিক্রি / Direct Sale**.
-2. Toggle: **মেনু থেকে / From menu** (search + steppers) or **শুধু টাকা / Amount only** (keypad + short description).
-3. Optional customer name. Sold-at time defaults to now (editable within today).
-4. Payment section (same component as waiter settlement): Full / Partial / Due, methods, due reason.
-5. **Save** → `rpc record_direct_sale` (creates bill `source=direct`, lines, payments, due, header) → receipt.
+Removed (D-68). Owners do not take orders or record sales; a waiter enters every order.
 
 ### W-27 Collect a due / write off
 
@@ -288,11 +284,11 @@ Shown on the owner dashboard until completed (each item links to its screen):
 2. Reason chips (required): কাস্টমার বাতিল / Customer cancelled, ভুল এন্ট্রি / Wrong entry, শেষ হয়ে গেছে / Out of stock, অন্য / Other (+ note).
 3. If the order status is `ready`/`picked_up` and the policy is `owner_pin` → **PinPad** "মালিকের পিন / Owner PIN" → `rpc verify_approval_pin` → grant (single use, 10 min).
 4. **সংরক্ষণ / Save** → `rpc adjust_order_items(order_id, adjustments, approval_grant_id, idempotency_key)`.
-5. Kitchen: if `new`/`preparing`, the ticket updates live with strikethrough + **পরিবর্তন / Changed** + sound. If all lines are 0 → order `cancelled` → ticket fades out with **বাতিল / Cancelled**.
+5. Kitchen: if `new`/`preparing`, the ticket updates live with strikethrough + **পরিবর্তন / Changed**. If all lines are 0 → order `cancelled` → ticket fades out with **বাতিল / Cancelled**.
 
 ### W-33 Ready order pickup (any waiter)
 
-1. Ready alert: sound + vibration + top banner "অর্ডার #101 তৈরি · টেবিল 04" (+ Web Push in phase 8).
+1. Ready alert: vibration + top banner "অর্ডার #101 তৈরি · টেবিল 04" (+ Web Push in phase 8).
 2. Tap banner → **Ready** screen: cards with order number, table, items, "অর্ডার নিয়েছেন / Ordered by: Rahim", minutes since ready.
 3. Tap **✋ নিয়ে গেছি / Picked Up** (64 px) → `rpc mark_order_picked_up(order_id)`.
 4. Success: card slides out. Other waiters' cards disappear with toast "করিম নিয়ে গেছেন / Picked up by Karim".
@@ -357,12 +353,12 @@ Shown on the owner dashboard until completed (each item links to its screen):
 
 ### W-40 Kitchen board
 
-1. Chef logs in once on the kitchen device → `/kitchen` (dark theme, wake lock on, sound unlocked by the first tap, "শব্দ চালু / Sound on" indicator).
-2. New order arrives (realtime) → ticket animates in at the end of **নতুন / New** (oldest first) + chime + vibration + optional voice "নতুন অর্ডার, টেবিল চার".
+1. Chef logs in once on the kitchen device → `/kitchen` (light theme, wake lock on).
+2. New order arrives (realtime) → ticket animates in at the end of **নতুন / New** (oldest first) + blue pulse + vibration. No sound (D-66).
 3. Ticket: `#101` and **টেবিল 04** large, elapsed `৩ মি`, lines `Burger × 2` with customization chips (yellow, high contrast), order note.
 4. Tap **🔥 রান্না শুরু / Start Preparing** (64 px) → `rpc start_order_preparation` (optimistic move to **রান্না হচ্ছে / Preparing**) → snackbar **ফিরিয়ে নিন / Undo** (15 s).
 5. Tap **✅ তৈরি / Ready** → `rpc mark_order_ready` → ticket moves to the "pickup waiting" strip → waiters notified → snackbar Undo (15 s).
-6. Changes from waiters: changed lines get strikethrough + **পরিবর্তন / Changed** badge + "changed" sound. Cancelled orders show a **বাতিল / Cancelled** overlay for 5 s, then disappear.
+6. Changes from waiters: changed lines get strikethrough + **পরিবর্তন / Changed** badge. Cancelled orders show a **বাতিল / Cancelled** overlay for 5 s, then disappear.
 7. Picked-up orders leave the strip with a subtle fade.
 
 ### W-41 Kitchen undo

@@ -1,5 +1,6 @@
 // Public menu building blocks shared by all five templates (UI_UX §9). Plain React, no supabase-js, no router.
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { isLibraryImage, menuImageUrl } from '@/lib/image-url';
 
 export type PubItem = {
   id: string; name_bn: string | null; name_en: string | null; description_bn: string | null; description_en: string | null;
@@ -16,15 +17,10 @@ export type PublicMenu = {
 export type Lang = 'bn' | 'en';
 
 const SUPABASE_URL = ((import.meta.env.VITE_SUPABASE_URL as string) ?? '').replace(/\/$/, '');
-export const imgUrl = (path: string | null | undefined) =>
-  path ? `${SUPABASE_URL}/storage/v1/object/public/menu-images/${path.split('/').map(encodeURIComponent).join('/')}` : null;
+export const imgUrl = (path: string | null | undefined) => menuImageUrl(SUPABASE_URL, path);
 
-const BN = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
 const fmt = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 });
-export function price(v: number, lang: Lang, style: 'latin' | 'bangla') {
-  const s = `৳ ${fmt.format(Number(v))}`;
-  return lang === 'bn' && style === 'bangla' ? s.replace(/[0-9]/g, (d) => BN[Number(d)]) : s;
-}
+export const price = (v: number) => `৳ ${fmt.format(Number(v))}`;
 
 export function names(bn: string | null, en: string | null, lang: Lang): { primary: string; secondary: string | null } {
   const b = (bn ?? '').trim();
@@ -45,6 +41,10 @@ export const T = {
   taka: { bn: 'টাকা', en: 'taka' },
   categories: { bn: 'ক্যাটাগরি', en: 'Categories' },
   language: { bn: 'ভাষা', en: 'Language' },
+  menu: { bn: 'খাবারের তালিকা', en: 'Menu' },
+  glance: { bn: 'এক নজরে', en: 'At a glance' },
+  none: { bn: 'এই নামে কিছু পাওয়া যায়নি', en: 'Nothing found with that name' },
+  credits: { bn: 'ছবির কৃতজ্ঞতা', en: 'Photo credits' },
 };
 
 export type TemplateProps = {
@@ -72,31 +72,36 @@ export function LangToggle({ lang, setLang, className }: { lang: Lang; setLang: 
   );
 }
 
-export function Header({ menu, lang, setLang, variant }: TemplateProps & { variant?: 'hero' | 'plain' }) {
+/** Everything a theme's header needs. Without a cover photo the first dish photo stands in for it. */
+export function useBrand(menu: PublicMenu, lang: Lang) {
+  return useMemo(() => {
+    const r = menu.restaurant;
+    const title = names(r.display_name_bn, r.display_name_en || r.name, lang);
+    const photos = menu.categories.map((c) => c.items.find((i) => i.image && i.available)).filter((i): i is PubItem => !!i);
+    return {
+      title: title.primary, alt: title.secondary, tagline: lang === 'en' ? r.tagline_en || r.tagline_bn : r.tagline_bn || r.tagline_en,
+      logo: imgUrl(r.logo_path), cover: imgUrl(r.cover_path ?? photos[0]?.image?.full), photos: r.cover_path ? photos : photos.slice(1),
+    };
+  }, [menu, lang]);
+}
+
+const ICONS = {
+  pin: 'M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21Zm0-9a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z',
+  phone: 'M6.5 3.5h3l1.5 4-2 1.5a12 12 0 0 0 6 6l1.5-2 4 1.5v3a2 2 0 0 1-2.2 2A17 17 0 0 1 4.5 5.7a2 2 0 0 1 2-2.2Z',
+  search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14Zm5 12 4.5 4.5',
+  close: 'M6 6l12 12M18 6 6 18',
+};
+export function Icon({ name, size = 20 }: { name: keyof typeof ICONS; size?: number }) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={ICONS[name]} /></svg>;
+}
+
+export function Contact({ menu, lang, className }: { menu: PublicMenu; lang: Lang; className?: string }) {
   const r = menu.restaurant;
-  const title = names(r.display_name_bn, r.display_name_en || r.name, lang);
-  const tagline = lang === 'en' ? r.tagline_en || r.tagline_bn : r.tagline_bn || r.tagline_en;
-  const cover = imgUrl(r.cover_path);
-  const logo = imgUrl(r.logo_path);
   return (
-    <header className={`pm-header ${variant === 'hero' ? 'pm-hero' : ''}`} style={variant === 'hero' && cover ? { backgroundImage: `url(${cover})` } : undefined}>
-      {variant !== 'hero' && cover && <img className="pm-cover" src={cover} alt="" width={1280} height={720} decoding="async" />}
-      <div className="pm-header-inner">
-        <div className="pm-brand">
-          {logo && <img className="pm-logo" src={logo} alt="" width={64} height={64} />}
-          <div>
-            <h1 className="pm-title" lang={lang}>{title.primary}</h1>
-            {title.secondary && <p className="pm-subtitle">{title.secondary}</p>}
-            {tagline && <p className="pm-tagline">{tagline}</p>}
-          </div>
-        </div>
-        <LangToggle lang={lang} setLang={setLang} />
-      </div>
-      <div className="pm-contact">
-        <a href={`https://maps.google.com/?q=${encodeURIComponent(r.address)}`} target="_blank" rel="noopener noreferrer">📍 {r.address}</a>
-        <a href={`tel:${r.contact_phone}`}>☎ {r.contact_phone} · {T.call[lang]}</a>
-      </div>
-    </header>
+    <div className={`pm-contact ${className ?? ''}`}>
+      <a href={`tel:${r.contact_phone}`} aria-label={`${T.call[lang]} ${r.contact_phone}`}><Icon name="phone" />{r.contact_phone.replace(/^\+88/, '')}</a>
+      <a href={`https://maps.google.com/?q=${encodeURIComponent(r.address)}`} target="_blank" rel="noopener noreferrer"><Icon name="pin" />{r.address}</a>
+    </div>
   );
 }
 
@@ -116,7 +121,9 @@ export function CategoryNav({ categories, lang, className }: { categories: PubCa
     return () => obs.disconnect();
   }, [categories]);
   useEffect(() => {
-    navRef.current?.querySelector(`[data-id="${active}"]`)?.scrollIntoView({ block: 'nearest', inline: 'center' });
+    const nav = navRef.current;
+    const tab = nav?.querySelector<HTMLElement>(`[data-id="${active}"]`);
+    if (nav && tab) nav.scrollTo({ left: tab.offsetLeft - (nav.clientWidth - tab.offsetWidth) / 2, behavior: 'smooth' });
   }, [active]);
   if (categories.length < 2) return null;
   const reduce = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -146,33 +153,47 @@ export function describe(item: PubItem, lang: Lang) {
   return lang === 'en' ? item.description_en || item.description_bn : item.description_bn || item.description_en;
 }
 
-export function PriceTag({ item, menu, lang, className }: { item: PubItem; menu: PublicMenu; lang: Lang; className?: string }) {
-  return <span className={`pm-price ${className ?? ''}`} aria-label={`${T.price[lang]} ${item.price} ${T.taka[lang]}`}>{price(item.price, lang, menu.settings.numeral_style)}</span>;
+export function PriceTag({ item, lang, className }: { item: PubItem; lang: Lang; className?: string }) {
+  return <span className={`pm-price ${className ?? ''}`} aria-label={`${T.price[lang]} ${item.price} ${T.taka[lang]}`}>{price(item.price)}</span>;
 }
 
 export function Unavailable({ lang }: { lang: Lang }) {
   return <span className="pm-unavail">{T.unavailable[lang]}</span>;
 }
 
-export function ItemSheet({ item, menu, lang, onClose }: { item: PubItem | null; menu: PublicMenu; lang: Lang; onClose: () => void }) {
+const CLOSE_MS = 200;
+export function ItemSheet({ item, lang, onClose }: { item: PubItem | null; lang: Lang; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const [shown, setShown] = useState<PubItem | null>(null);   // keeps the dish visible while the sheet slides away
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
-    if (item && !d.open) d.showModal();
-    if (!item && d.open) d.close();
+    if (item) {
+      setShown(item);
+      delete d.dataset.closing;
+      if (!d.open) d.showModal();
+      return;
+    }
+    if (!d.open) return;
+    d.dataset.closing = 'true';
+    const t = setTimeout(() => {
+      d.close();
+      delete d.dataset.closing;
+    }, CLOSE_MS);
+    return () => clearTimeout(t);
   }, [item]);
+  const dish = item ?? shown;
+  const about = dish && describe(dish, lang);
   return (
     <dialog ref={ref} className="pm-sheet" onCancel={(e) => { e.preventDefault(); onClose(); }} onClick={(e) => { if (e.target === ref.current) onClose(); }}
-      aria-label={item ? names(item.name_bn, item.name_en, lang).primary : undefined}>
-      {item && (
+      aria-label={dish ? names(dish.name_bn, dish.name_en, lang).primary : undefined}>
+      {dish && (
         <div className="pm-sheet-body">
-          {item.image && <img className="pm-sheet-img" src={imgUrl(item.image.full)!} alt="" width={960} height={720} />}
+          {dish.image && <img className="pm-sheet-img" src={imgUrl(dish.image.full)!} alt="" width={960} height={720} />}
           <div className="pm-sheet-text">
-            <ItemName item={item} lang={lang} className="pm-sheet-name" />
-            <PriceTag item={item} menu={menu} lang={lang} className="pm-sheet-price" />
-            {!item.available && <Unavailable lang={lang} />}
-            {describe(item, lang) && <p className="pm-sheet-desc">{describe(item, lang)}</p>}
+            <div className="pm-sheet-top"><ItemName item={dish} lang={lang} className="pm-sheet-name" /><PriceTag item={dish} lang={lang} className="pm-sheet-price" /></div>
+            {!dish.available && <Unavailable lang={lang} />}
+            {about && <p className="pm-sheet-desc">{about}</p>}
             <button className="pm-close" onClick={onClose}>{T.close[lang]}</button>
           </div>
         </div>
@@ -181,15 +202,24 @@ export function ItemSheet({ item, menu, lang, onClose }: { item: PubItem | null;
   );
 }
 
-export function Footer({ lang }: { lang: Lang }) {
-  return <footer className="pm-footer">{T.powered[lang]}</footer>;
+export function Footer({ menu, lang }: { menu: PublicMenu; lang: Lang }) {
+  const library = menu.categories.some((c) => c.items.some((i) => isLibraryImage(i.image?.thumb)));
+  return (
+    <footer className="pm-footer">
+      <Contact menu={menu} lang={lang} />
+      <p>{T.powered[lang]}{library && <> · <a href="/photo-credits.html" target="_blank" rel="noopener">{T.credits[lang]}</a></>}</p>
+    </footer>
+  );
 }
 
-export function Section({ category, lang, children, className }: { category: PubCategory; lang: Lang; children: ReactNode; className?: string }) {
+/** One category. Themes pass their own heading decoration through `before` / `after`. */
+export function Section({ category, lang, children, className, before, after }: { category: PubCategory; lang: Lang; children: ReactNode; className?: string; before?: ReactNode; after?: ReactNode }) {
   const n = names(category.name_bn, category.name_en, lang);
   return (
     <section id={`cat-${category.id}`} className={`pm-section ${className ?? ''}`}>
+      {before}
       <h2 className="pm-cat-title"><span lang={lang}>{n.primary}</span>{n.secondary && <small>{n.secondary}</small>}</h2>
+      {after}
       {children}
     </section>
   );

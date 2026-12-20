@@ -47,7 +47,7 @@ Full rationale is in the decision log in [PRODUCT_REQUIREMENTS.md](PRODUCT_REQUI
 5. **Confirmed orders can only shrink.** Adding items always creates a new order (a new kitchen ticket). Reductions are recorded as adjustments with a reason. (D-04, D-09)
 6. **Served-item corrections need the owner's approval PIN by default.** The owner can relax this to "reason only". Either way every correction is recorded and reported. (D-08)
 7. **Nothing financial is ever hard-deleted.** Mistakes are voided with a reason and audited. (D-10, D-42)
-8. **Glass effects are used on navigation chrome and overlays only.** There is an automatic Lite mode for low-end Android phones. (D-20)
+8. **One light theme.** Glass is used on bars and overlays only. No sound, no dark or Lite mode. (D-65, D-66)
 9. **A "business day" starts at 04:00 Asia/Dhaka by default**, so late-night sales count toward the correct day. (D-13)
 10. **Public menu QR codes encode an immutable random code** (`/m/k7p2qx`). Renaming a restaurant never breaks printed QR codes. Buy the production domain before printing the first QR. (D-18)
 

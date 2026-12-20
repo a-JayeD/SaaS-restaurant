@@ -2,6 +2,7 @@
 // at the network layer. Verifies UI wiring: public menu templates, login validation, role routing.
 import { expect, test } from '@playwright/test';
 import { context, mockApi, publicMenu, RID, tables } from './mocks';
+import { login } from './staff-fixtures';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -101,4 +102,38 @@ test.describe('universal login', () => {
       void RID;
     });
   }
+});
+
+test('owner adds a library dish: tap the photo, type the price, done (D-69)', async ({ page }) => {
+  await login(page, 'owner');
+  const sent: Record<string, Record<string, unknown>> = {};
+  for (const table of ['menu_categories', 'menu_items']) {
+    await page.route(`**/rest/v1/${table}**`, (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      sent[table] = route.request().postDataJSON();
+      return route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ id: 'new-' + table }), headers: { 'access-control-allow-origin': '*' } });
+    });
+  }
+  await page.getByRole('button', { name: /খাবার যোগ/ }).first().click();
+  await expect(page).toHaveURL(/\/owner\/menu\/library$/);
+  await page.getByRole('button', { name: 'কাচ্চি বিরিয়ানি' }).click();
+  const sheet = page.locator('dialog[open]');
+  await sheet.locator('input').first().fill('320');
+  await sheet.getByRole('button', { name: /মেনুতে যোগ করুন/ }).click();
+  await expect(page.getByText('মেনুতে যোগ হয়েছে').first()).toBeVisible();
+  expect(sent.menu_categories).toMatchObject({ restaurant_id: RID, name_en: 'Rice & Biryani' });   // no matching category yet: made for them
+  expect(sent.menu_items).toMatchObject({ restaurant_id: RID, category_id: 'new-menu_categories', price: 320, name_en: 'Kacchi Biryani', image_path: 'library/kacchi-biryani-960.webp' });
+  expect((await page.request.get('/food/kacchi-biryani-960.webp')).headers()['content-type']).toContain('image/webp');
+});
+
+test('the owner app offers no way to take an order (D-68)', async ({ page }) => {
+  await login(page, 'owner');
+  for (const path of ['/owner', '/owner/tables', '/owner/tables/t1', '/owner/menu']) {
+    await page.goto(path);
+    await page.locator('.topbar').first().waitFor();
+    await page.waitForTimeout(500);
+    await expect(page.getByRole('button', { name: /অর্ডার নিন|নতুন অর্ডার|আরও অর্ডার|সরাসরি বিক্রি|বিল তৈরি/ })).toHaveCount(0);
+  }
+  await page.goto('/waiter/tables/t1/order');
+  await expect(page).not.toHaveURL(/waiter/);
 });

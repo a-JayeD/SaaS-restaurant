@@ -1,10 +1,11 @@
 // S-OWN-22…24: staff list, add (Edge Function staff-create), detail: edit identity/photo, role, reset password, deactivate.
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { useParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Camera, ChefHat, CopySimple, Key, MagnifyingGlass, PencilSimple, Plus, Prohibit, ShareNetwork, CheckCircle, UserCircle, CallBell, ArrowCounterClockwise,
 } from '@phosphor-icons/react';
+import { useNav } from '@/lib/nav';
 import { L, useI18n } from '@/i18n/i18n';
 import { useRestaurant } from '@/app/session';
 import { qk } from '@/modules/api';
@@ -16,8 +17,7 @@ import { prepareAvatar } from '@/lib/images';
 import { uploadAvatar } from '@/lib/storage';
 import { env } from '@/lib/env';
 import {
-  BottomActionBar, Button, Card, Chip, ConfirmDialog, cx, EmptyState, ErrorState, Field, ListRow, LoadingList, Page, PasswordInput, PhoneInput,
-  Segmented, Sheet, SuccessCheck, Switch, TextInput, TopBar,
+  BottomActionBar, Button, Card, Chip, ConfirmDialog, cx, EmptyState, ErrorState, Field, IconButton, ListRow, LoadingList, Page, PasswordInput, PhoneInput, Segmented, Sheet, SuccessCheck, Switch, TextInput, TopBar,
 } from '@/components/ui';
 import { Avatar } from '@/components/domain';
 import { toast } from '@/components/toast';
@@ -44,7 +44,7 @@ const RoleIcon = ({ role, size = 18 }: { role: string; size?: number }) => role 
 
 export function StaffList() {
   const r = useRestaurant();
-  const navigate = useNavigate();
+  const navigate = useNav();
   const { s } = useI18n();
   const { data, isLoading, error, refetch } = useStaff(r.id);
   const [q, setQ] = useState('');
@@ -54,11 +54,11 @@ export function StaffList() {
     && (!q || `${m.user_profiles.full_name} ${m.user_profiles.phone}`.toLowerCase().includes(q.toLowerCase().replace(/^0/, ''))));
   return (
     <>
-      <TopBar title="staff_title" right={<Button icon={Plus} label="add_staff" className="min-h-11 px-3" onClick={() => navigate('/owner/staff/new')} />} />
+      <TopBar back="/owner" title="staff_title" right={<IconButton variant="primary" icon={Plus} label="add_staff" onClick={() => navigate('/owner/staff/new')} />} />
       <Page>
         <div className="input mb-3 flex items-center gap-2 py-0">
-          <MagnifyingGlass size={22} className="text-ink-3" aria-hidden />
-          <input className="min-h-12 flex-1 bg-transparent outline-none" placeholder={s('search_placeholder')} value={q} onChange={(e) => setQ(e.target.value)} />
+          <MagnifyingGlass size={22} weight="bold" className="shrink-0 text-ink-3" aria-hidden />
+          <input className="min-h-12 min-w-0 flex-1 bg-transparent outline-none" placeholder={s('search_placeholder')} value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
         <div className="mb-2 flex flex-wrap gap-2">
           {(['all', 'waiter', 'chef', 'owner'] as const).map((x) => (
@@ -69,7 +69,7 @@ export function StaffList() {
         {isLoading ? <LoadingList /> : error ? <ErrorState error={error} onRetry={refetch} /> : !list.length ? (
           <EmptyState icon={UserCircle} title="no_staff" action={<Button size="lg" icon={Plus} label="add_staff" onClick={() => navigate('/owner/staff/new')} />} />
         ) : (
-          <Card className="py-1">
+          <Card className="rise py-1">
             {list.map((m) => (
               <ListRow key={m.id} leading={<Avatar path={m.user_profiles.avatar_path} name={m.user_profiles.full_name} size={48} />}
                 title={m.user_profiles.full_name}
@@ -108,7 +108,7 @@ function CredentialsSheet({ open, onClose, name, phone, password, linked }: { op
       {linked ? <p className="mt-4 rounded-2xl bg-info-tint p-3 text-info-ink"><L k="staff_linked" /></p> : password && (
         <div className="mt-4 rounded-2xl bg-surface-2 p-4 text-center">
           <p className="text-[14px] text-ink-2"><L k="new_password_shown" inline /></p>
-          <p className="money mt-1 select-all text-[34px] font-extrabold tracking-widest">{password}</p>
+          <p className="money mt-1 select-all text-[34px] font-bold tracking-widest">{password}</p>
         </div>
       )}
       <div className="mt-4 flex flex-col gap-2">
@@ -122,7 +122,7 @@ function CredentialsSheet({ open, onClose, name, phone, password, linked }: { op
 
 export function StaffNew() {
   const r = useRestaurant();
-  const navigate = useNavigate();
+  const navigate = useNav();
   const qc = useQueryClient();
   const [role, setRole] = useState<'waiter' | 'chef'>('waiter');
   const [name, setName] = useState('');
@@ -171,7 +171,7 @@ export function StaffNew() {
         <div className="mb-4 grid grid-cols-2 gap-3">
           {(['waiter', 'chef'] as const).map((x) => (
             <button key={x} onClick={() => setRole(x)} aria-pressed={role === x}
-              className={cx('frost flex min-h-[96px] flex-col items-center justify-center gap-1 p-3 text-[18px] font-bold', role === x && 'ring-2 ring-brand')}>
+              className={cx('frost press flex min-h-[112px] flex-col items-center justify-center gap-2 p-3 text-center text-[18px] font-bold', role === x ? 'border-brand-bright bg-brand-tint text-brand ring-2 ring-brand-bright' : 'text-ink-2')}>
               <RoleIcon role={x} size={36} /><L k={`role_${x}`} />
             </button>
           ))}
@@ -303,7 +303,7 @@ export function StaffDetail() {
           <div className="text-center">
             <CheckCircle size={56} weight="fill" className="mx-auto text-ok" aria-hidden />
             <p className="mt-2 text-ink-2"><L k="new_password_shown" /></p>
-            <p className="money mt-2 select-all text-[34px] font-extrabold tracking-widest">{temp}</p>
+            <p className="money mt-2 select-all text-[34px] font-bold tracking-widest">{temp}</p>
             <Button className="mt-4" size="lg" block variant="neutral" icon={CopySimple} label="copy" onClick={async () => { await navigator.clipboard.writeText(temp); toast.success('copied'); }} />
             <Button className="mt-2" size="lg" block variant="ghost" label="done" onClick={() => { setResetQ(false); setTemp(null); }} />
           </div>

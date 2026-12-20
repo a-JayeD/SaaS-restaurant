@@ -273,7 +273,7 @@ Avatar flow: after creation, the owner's client uploads to `staff-avatars/{resta
 
 ### 7.1 Principles (D-29)
 
-1. Realtime events are **signals to refetch**, never the source of truth. Payloads are not applied to the cache directly, except for sounds/animations keyed by id.
+1. Realtime events are **signals to refetch**, never the source of truth. Payloads are not applied to the cache directly, except for animations keyed by id.
 2. One channel per device per workspace: `ws:{restaurant_id}` with multiple `postgres_changes` bindings.
 3. Every binding has a filter (`restaurant_id=eq.{rid}` or `recipient_id=eq.{uid}`). RLS applies per subscriber.
 4. Correctness never depends on delivery. Screens refetch on reconnect, focus, `online` and, as a safety net, poll every 20 s while visible on the kitchen board and the waiter ready list.
@@ -290,11 +290,11 @@ alter publication supabase_realtime add table
 
 | Role | Table | Events | Filter | Invalidates query keys | Side effect |
 |---|---|---|---|---|---|
-| Waiter | `notifications` | INSERT, UPDATE | `recipient_id=eq.{uid}` | `['r',rid,'notifications']`, `['r',rid,'ready']` | INSERT `order_ready` → ready sound + vibration + banner. UPDATE `resolved_at` → remove card with toast "picked up by …" |
+| Waiter | `notifications` | INSERT, UPDATE | `recipient_id=eq.{uid}` | `['r',rid,'notifications']`, `['r',rid,'ready']` | INSERT `order_ready` → vibration + banner. UPDATE `resolved_at` → remove card with toast "picked up by …" |
 | Waiter | `table_sessions` | * | `restaurant_id=eq.{rid}` | `['r',rid,'tables']`, `['r',rid,'session',id]` | Table tile colour transition |
 | Waiter | `orders` | * | `restaurant_id=eq.{rid}` | `['r',rid,'tables']`, `['r',rid,'session',session_id]`, `['r',rid,'orders']` | — |
 | Waiter | `bills` | * | `restaurant_id=eq.{rid}` | `['r',rid,'session',session_id]`, `['r',rid,'bill',id]` | — |
-| Chef | `orders` | * | `restaurant_id=eq.{rid}` | `['r',rid,'kitchen']` | INSERT → new-order chime + optional voice (dedupe by id) |
+| Chef | `orders` | * | `restaurant_id=eq.{rid}` | `['r',rid,'kitchen']` | INSERT → blue pulse + vibration (dedupe by id) |
 | Chef | `order_items` | UPDATE | `restaurant_id=eq.{rid}` | `['r',rid,'kitchen']` | — |
 | Chef | `notifications` | INSERT | `recipient_id=eq.{uid}` | — | `order_changed` → changed ping. `order_cancelled` → ping + overlay |
 | Owner | `bills`, `payments`, `orders`, `table_sessions` | * | `restaurant_id=eq.{rid}` | `['r',rid,'dashboard']` (throttled 5 s), `['r',rid,'tables']`, open bills | — |
@@ -340,15 +340,15 @@ sequenceDiagram
   DB-->>WA: order_id, order_no 101
   DB-->>RT: WAL change orders INSERT
   RT-->>CH: postgres_changes orders INSERT
-  CH->>CH: refetch board, chime, optional Bangla voice
+  CH->>CH: refetch board, pulse, vibration
   CH->>DB: start_order_preparation(order 101)
   DB-->>RT: orders UPDATE preparing
   RT-->>WA: refetch table overview
   CH->>DB: mark_order_ready(order 101)
   DB->>DB: trigger inserts order_ready notification for every active waiter
   DB-->>RT: notifications INSERT, one per waiter
-  RT-->>WA: ready alert with sound, vibration, banner
-  RT-->>WB: ready alert with sound, vibration, banner
+  RT-->>WA: ready alert with vibration, banner
+  RT-->>WB: ready alert with vibration, banner
   DB-->>EF: database webhook on notifications INSERT
   EF-->>WB: Web Push if the screen is locked
   WB->>DB: mark_order_picked_up(order 101)

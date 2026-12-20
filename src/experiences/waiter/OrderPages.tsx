@@ -1,16 +1,17 @@
 // S-WTR-03…06: menu picker with customizations, review & confirm (idempotent), success, order adjustment.
+import { useNav } from '@/lib/nav';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router';
+import { useLocation, useParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowRight, CheckCircle, ForkKnife, MagnifyingGlass, PlusCircle, Receipt, Table as TableIcon, Trash, Warning, NotePencil,
 } from '@phosphor-icons/react';
 import { DataName, L, useI18n } from '@/i18n/i18n';
 import { useRestaurant } from '@/app/session';
-import { useBusyFlow, useCart, usePrefs, type CartLine } from '@/app/stores';
+import { useBusyFlow, useCart, type CartLine } from '@/app/stores';
 import { qk, useMenu, useOpenSessionForTable, useSessionDetail, useSettings } from '@/modules/api';
 import {
-  BottomActionBar, Button, Chip, cx, EmptyState, ErrorState, Field, LoadingList, Money, Page, QuantityStepper, Sheet, SuccessCheck,
+  BottomActionBar, Button, Chip, cx, EmptyState, ErrorState, Field, IconButton, LoadingList, Money, Page, QuantityStepper, Sheet, SuccessCheck,
   TextArea, TextInput, TopBar,
 } from '@/components/ui';
 import { ItemLines, OrderStatusBadge } from '@/components/domain';
@@ -21,7 +22,6 @@ import { AppError } from '@/lib/errors';
 import { useIdempotencyKey } from '@/lib/idempotency';
 import { mulMoney, sumMoney } from '@/lib/money';
 import { publicImageUrl } from '@/lib/storage';
-import { play, speak } from '@/lib/audio';
 import { supabase } from '@/lib/supabase';
 import type { Customization, MenuItem, OrderItem } from '@/types/domain';
 
@@ -38,51 +38,50 @@ function useCartFor(rid: string, tableId: string) {
 function Thumb({ path, size = 56 }: { path: string | null; size?: number }) {
   const url = publicImageUrl(path);
   return url ? (
-    <img src={url} alt="" loading="lazy" decoding="async" width={size} height={size} className="shrink-0 rounded-xl object-cover" style={{ width: size, height: size }} />
+    <img src={url} alt="" loading="lazy" decoding="async" width={size} height={size} className="shrink-0 rounded-2xl object-cover" style={{ width: size, height: size }} />
   ) : (
-    <span className="flex shrink-0 items-center justify-center rounded-xl bg-surface-2 text-ink-3" style={{ width: size, height: size }}><ForkKnife size={size * 0.45} aria-hidden /></span>
+    <span className="flex shrink-0 items-center justify-center rounded-2xl bg-food-tint text-food" style={{ width: size, height: size }}><ForkKnife size={size * 0.42} weight="duotone" aria-hidden /></span>
   );
 }
 
-function CustomizeSheet({ item, presets, open, onClose, onAdd }: { item: MenuItem | null; presets: Customization[]; open: boolean; onClose: () => void; onAdd: (keys: string[], note: string, qty: number) => void }) {
+function Customize({ item, presets, onAdd }: { item: MenuItem; presets: Customization[]; onAdd: (keys: string[], note: string, qty: number) => void }) {
   const [keys, setKeys] = useState<string[]>([]);
   const [note, setNote] = useState('');
   const [qty, setQty] = useState(1);
   const { s } = useI18n();
-  useEffect(() => {
-    if (open) {
-      setKeys([]);
-      setNote('');
-      setQty(1);
-    }
-  }, [open]);
-  if (!item) return null;
+  const photo = publicImageUrl(item.image_path);
   return (
-    <Sheet open={open} onClose={onClose}>
-      <div className="mb-4 flex items-center gap-3">
-        <Thumb path={item.image_thumb_path} size={64} />
-        <div className="min-w-0 flex-1"><DataName bn={item.name_bn} en={item.name_en} className="text-[19px] font-bold" /></div>
-        <Money value={item.price} className="text-[19px] font-bold" />
+    <>
+      {photo && <img src={photo} alt="" width={960} height={720} className="img-in mb-4 aspect-[16/9] h-auto w-full rounded-[24px] object-cover" />}
+      <div className="mb-5 flex items-start justify-between gap-3">
+        <DataName bn={item.name_bn} en={item.name_en} className="text-[23px] font-bold" />
+        <Money value={item.price} className="text-[23px] font-bold text-brand" />
       </div>
-      <p className="mb-2 font-semibold"><L k="customize" /></p>
-      <div className="mb-4 flex flex-wrap gap-2">
-        {presets.map((p) => (
-          <Chip key={p.key} selected={keys.includes(p.key)} onClick={() => setKeys((k) => (k.includes(p.key) ? k.filter((x) => x !== p.key) : [...k, p.key]))}>
-            <DataName bn={p.bn} en={p.en} secondaryClassName="hidden" />
-          </Chip>
-        ))}
-      </div>
+      {presets.length > 0 && (
+        <>
+          <p className="mb-2 font-semibold"><L k="customize" /></p>
+          <div className="mb-5 flex flex-wrap gap-2">
+            {presets.map((p) => (
+              <Chip key={p.key} selected={keys.includes(p.key)} onClick={() => setKeys((k) => (k.includes(p.key) ? k.filter((x) => x !== p.key) : [...k, p.key]))}>
+                <DataName bn={p.bn} en={p.en} secondaryClassName="hidden" />
+              </Chip>
+            ))}
+          </div>
+        </>
+      )}
       <Field label="item_note" optional><TextInput value={note} maxLength={140} onChange={(e) => setNote(e.target.value)} placeholder={s('note_placeholder')} /></Field>
-      <div className="mb-4 flex items-center justify-between"><span className="font-semibold"><L k="quantity" /></span><QuantityStepper value={qty} onChange={(v) => setQty(Math.max(1, v))} min={1} label={s('quantity')} /></div>
-      <Button size="lg" block icon={PlusCircle} label="add_to_order" onClick={() => onAdd(keys, note.trim(), qty)} />
-    </Sheet>
+      <div className="flex items-center gap-3">
+        <QuantityStepper value={qty} onChange={(v) => setQty(Math.max(1, v))} min={1} label={s('quantity')} />
+        <Button size="lg" className="min-w-0 flex-1 justify-center px-3" onClick={() => onAdd(keys, note.trim(), qty)}><span className="flex items-center gap-2"><L k="add_to_order" inline /> · <Money value={mulMoney(item.price, qty)} /></span></Button>
+      </div>
+    </>
   );
 }
 
 export function MenuPicker() {
   const r = useRestaurant();
   const { tableId = '' } = useParams();
-  const navigate = useNavigate();
+  const navigate = useNav();
   const { s, pick } = useI18n();
   const menu = useMenu(r.id);
   const settings = useSettings(r.id);
@@ -114,14 +113,14 @@ export function MenuPicker() {
 
   return (
     <>
-      <TopBar back={table.data?.session_id ? `/waiter/tables/${tableId}` : '/waiter'} titleNode={<><L k="new_order" inline /> · <L k="table_label_x" vars={{ label: table.data?.label ?? '' }} inline /></>} />
-      <div className="sticky top-[56px] z-20 bg-bg/95 px-4 pb-2 pt-3 backdrop-blur-sm">
+      <TopBar back={table.data?.session_id ? `/waiter/tables/${tableId}` : '/waiter'} titleNode={<L k="table_label_x" vars={{ label: table.data?.label ?? '' }} inline />} subtitle={<L k="new_order" inline />} />
+      <div className="sticky top-[calc(64px+var(--safe-top))] z-20 border-b border-line bg-base/95 pb-2.5 pt-3">
         <div className="mx-auto max-w-3xl">
-          <div className="input mb-2 flex items-center gap-2 py-0">
-            <MagnifyingGlass size={22} className="text-ink-3" aria-hidden />
-            <input className="min-h-12 flex-1 bg-transparent outline-none" placeholder={s('menu_search')} value={q} onChange={(e) => setQ(e.target.value)} aria-label={s('menu_search')} />
+          <div className="input mx-4 mb-2.5 flex w-auto items-center gap-2 py-0">
+            <MagnifyingGlass size={22} weight="bold" className="shrink-0 text-ink-3" aria-hidden />
+            <input className="min-h-12 min-w-0 flex-1 bg-transparent outline-none" placeholder={s('menu_search')} value={q} onChange={(e) => setQ(e.target.value)} aria-label={s('menu_search')} />
           </div>
-          <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
+          <div className="no-scrollbar flex gap-2 overflow-x-auto px-4">
             <Chip selected={cat === 'all'} onClick={() => setCat('all')}><L k="all" inline /></Chip>
             {visibleCats.map((c) => <Chip key={c.id} selected={cat === c.id} onClick={() => setCat(c.id)}>{pick(c.name_bn, c.name_en).primary}</Chip>)}
           </div>
@@ -131,39 +130,40 @@ export function MenuPicker() {
         {menu.isLoading ? <LoadingList rows={6} /> : menu.error ? <ErrorState error={menu.error} onRetry={menu.refetch} /> : !items.length ? (
           <EmptyState icon={ForkKnife} title="empty_list" />
         ) : (
-          <ul className="flex flex-col gap-2">
+          <ul key={cat} className="stagger flex flex-col gap-2.5">
             {items.map((i) => {
               const qty = plainQty(i.id);
               const customQty = cart.lines.filter((l) => l.menuItemId === i.id && (l.keys.length || l.note)).reduce((a, l) => a + l.qty, 0);
               return (
-                <li key={i.id} className={cx('frost list-cv flex min-h-[80px] items-center gap-3 p-2.5', !i.is_available && 'opacity-50')}>
+                <li key={i.id} className={cx('frost flex min-h-[88px] items-center gap-2 p-2.5 transition-colors duration-300', !i.is_available && 'opacity-50', qty + customQty > 0 && 'border-brand-bright bg-[#f6fdf9]')}>
                   <button className="flex min-w-0 flex-1 items-center gap-3 text-left" disabled={!i.is_available} onClick={() => setCustom(i)} aria-label={`${s('customize')}: ${pick(i.name_bn, i.name_en).primary}`}>
-                    <Thumb path={i.image_thumb_path} />
+                    <Thumb path={i.image_thumb_path} size={68} />
                     <span className="min-w-0 flex-1">
                       <DataName bn={i.name_bn} en={i.name_en} className="font-semibold" />
-                      <span className="mt-0.5 flex items-center gap-2"><Money value={i.price} className="font-bold" />
+                      <span className="mt-0.5 flex items-center gap-2"><Money value={i.price} className="text-[17px] font-bold text-brand" />
                         {!i.is_available && <span className="badge bg-mute-tint text-mute-ink"><L k="unavailable" inline /></span>}
-                        {customQty > 0 && <span className="badge bg-custom text-custom-ink"><NotePencil size={14} aria-hidden />+{customQty}</span>}
+                        {customQty > 0 && <span key={customQty} className="badge pop bg-custom text-custom-ink"><NotePencil size={14} aria-hidden />+{customQty}</span>}
                       </span>
                     </span>
                   </button>
-                  {i.is_available && <QuantityStepper value={qty} onChange={(v) => addPlain(i, v > qty ? 1 : -1)} label={pick(i.name_bn, i.name_en).primary} />}
+                  {i.is_available && <QuantityStepper collapse value={qty} onChange={(v) => addPlain(i, v > qty ? 1 : -1)} label={pick(i.name_bn, i.name_en).primary} />}
                 </li>
               );
             })}
           </ul>
         )}
       </Page>
-      <CustomizeSheet item={custom} presets={settings.data?.customization_presets ?? []} open={!!custom} onClose={() => setCustom(null)}
-        onAdd={(keys, note, qty) => {
-          if (custom) cart.api.add(cart.key, { menuItemId: custom.id, nameBn: custom.name_bn, nameEn: custom.name_en, price: Number(custom.price), keys, note, qty });
+      <Sheet open={!!custom} onClose={() => setCustom(null)}>
+        {custom && <Customize key={custom.id} item={custom} presets={settings.data?.customization_presets ?? []} onAdd={(keys, note, qty) => {
+          cart.api.add(cart.key, { menuItemId: custom.id, nameBn: custom.name_bn, nameEn: custom.name_en, price: Number(custom.price), keys, note, qty });
           setCustom(null);
-        }} />
+        }} />}
+      </Sheet>
       {cart.count > 0 && (
         <BottomActionBar>
           <Button size="lg" block variant="primary" onClick={() => navigate(`/waiter/tables/${tableId}/order/review`)}>
             <span className="flex w-full items-center justify-between gap-3">
-              <span><L k="cart_items" vars={{ n: cart.count }} inline /> · <Money value={cart.total} /></span>
+              <span className="flex items-center gap-2.5"><span key={cart.count} className="pop flex h-8 min-w-8 items-center justify-center rounded-full bg-lime px-2 text-[17px] text-brand-deep">{cart.count}</span><Money value={cart.total} className="text-[20px]" /></span>
               <span className="inline-flex items-center gap-1"><L k="review" inline /><ArrowRight size={22} weight="bold" aria-hidden /></span>
             </span>
           </Button>
@@ -176,15 +176,14 @@ export function MenuPicker() {
 export function OrderReview() {
   const r = useRestaurant();
   const { tableId = '' } = useParams();
-  const navigate = useNavigate();
+  const navigate = useNav();
   const qc = useQueryClient();
-  const { s, digits, pick } = useI18n();
+  const { s, pick } = useI18n();
   const settings = useSettings(r.id);
   const table = useOpenSessionForTable(r.id, tableId);
   const cart = useCartFor(r.id, tableId);
   const idem = useIdempotencyKey();
   const busyFlow = useBusyFlow();
-  const voice = usePrefs((st) => st.voice);
   const [busy, setBusy] = useState(false);
   const [unavailable, setUnavailable] = useState<string[] | null>(null);
   useEffect(() => {
@@ -205,8 +204,6 @@ export function OrderReview() {
       });
       cart.api.clear(cart.key);
       idem.renew();
-      play('success');
-      if (voice) speak('অর্ডার পাঠানো হয়েছে', 'Order sent');
       void qc.invalidateQueries({ queryKey: ['r', r.id] });
       navigate(`/waiter/tables/${tableId}/order/sent`, { replace: true, state: res });
     } catch (e) {
@@ -231,12 +228,12 @@ export function OrderReview() {
   }
   return (
     <>
-      <TopBar back={`/waiter/tables/${tableId}/order`} title="review_order" right={<Button variant="ghost" icon={Trash} label="clear_cart" onClick={() => cart.api.clear(cart.key)} />} />
+      <TopBar back={`/waiter/tables/${tableId}/order`} title="review_order" right={<IconButton variant="danger" icon={Trash} label="clear_cart" onClick={() => cart.api.clear(cart.key)} />} />
       <Page>
-        <div className="mb-4 flex items-center justify-center gap-3 rounded-[22px] bg-brand-tint p-4 text-brand">
-          <TableIcon size={34} weight="fill" aria-hidden /><span className="text-[30px] font-extrabold"><L k="table_label_x" vars={{ label: table.data?.label ?? '' }} inline /></span>
+        <div className="hero rise mb-4 flex items-center justify-center gap-3 p-4">
+          <TableIcon size={34} weight="duotone" className="text-lime" aria-hidden /><span className="text-[32px] font-bold leading-tight"><L k="table_label_x" vars={{ label: table.data?.label ?? '' }} inline /></span>
         </div>
-        <ul className="flex flex-col gap-2">
+        <ul className="stagger flex flex-col gap-2.5">
           {cart.lines.map((l: CartLine) => (
             <li key={l.lineId} className="frost flex items-center gap-3 p-3">
               <div className="min-w-0 flex-1">
@@ -255,12 +252,12 @@ export function OrderReview() {
         </ul>
         <div className="mt-4"><Field label="order_note" optional><TextArea value={cart.note} maxLength={300} onChange={(e) => cart.api.setNote(cart.key, e.target.value)} placeholder={s('note_placeholder')} /></Field></div>
         <div className="frost flex items-center justify-between p-4">
-          <span className="font-semibold"><L k="total" /> · <L k="cart_items" vars={{ n: digits(String(cart.count)) }} inline /></span>
-          <Money value={cart.total} className="text-[26px] font-extrabold" />
+          <span className="font-semibold"><L k="total" /> · <L k="cart_items" vars={{ n: String(cart.count) }} inline /></span>
+          <Money value={cart.total} className="text-[26px] font-bold" />
         </div>
       </Page>
       <BottomActionBar>
-        <Button size="xl" block variant="success" icon={CheckCircle} label="confirm_order" loading={busy} onClick={() => void confirm()} />
+        <Button size="xl" block className="justify-center" variant="success" icon={CheckCircle} label="confirm_order" loading={busy} onClick={() => void confirm()} />
       </BottomActionBar>
       <Sheet open={!!unavailable} onClose={() => setUnavailable(null)}>
         <div className="mb-3 flex items-center gap-2 text-bad"><Warning size={28} weight="fill" aria-hidden /><span className="text-[19px] font-bold"><L k="err_ITEM_UNAVAILABLE" /></span></div>
@@ -275,15 +272,14 @@ export function OrderReview() {
 
 export function OrderSent() {
   const { tableId = '' } = useParams();
-  const navigate = useNavigate();
+  const navigate = useNav();
   const loc = useLocation();
   const res = loc.state as { order_no?: number } | null;
-  const { digits } = useI18n();
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center px-6 text-center">
-      <SuccessCheck size={120} />
-      <h1 className="mt-4 text-[24px] font-bold"><L k="order_sent" vars={{ no: digits(String(res?.order_no ?? '')) }} /></h1>
-      <div className="mt-8 flex w-full flex-col gap-3">
+      <SuccessCheck size={128} />
+      <h1 className="rise mt-6 text-[24px] font-bold"><L k="order_sent" vars={{ no: String(res?.order_no ?? '') }} /></h1>
+      <div className="stagger mt-8 flex w-full flex-col gap-3">
         <Button size="xl" block icon={PlusCircle} label="take_more_order" onClick={() => navigate(`/waiter/tables/${tableId}/order`, { replace: true })} />
         <Button size="xl" block variant="neutral" icon={Receipt} label="make_bill" onClick={() => navigate(`/waiter/tables/${tableId}/bill`, { replace: true })} />
         <Button size="lg" block variant="ghost" icon={TableIcon} label="back_to_tables" onClick={() => navigate('/waiter', { replace: true })} />
@@ -296,7 +292,7 @@ export function OrderSent() {
 export function AdjustOrder() {
   const r = useRestaurant();
   const { orderId = '' } = useParams();
-  const navigate = useNavigate();
+  const navigate = useNav();
   const qc = useQueryClient();
   const idem = useIdempotencyKey();
   const ref = useQuery({
@@ -327,7 +323,6 @@ export function AdjustOrder() {
         p_idempotency_key: idem.key,
       });
       idem.renew();
-      play('success');
       toast.success('changes_saved');
       void qc.invalidateQueries({ queryKey: ['r', r.id] });
       navigate(back, { replace: true });

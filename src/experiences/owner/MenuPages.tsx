@@ -1,10 +1,12 @@
 // S-OWN-15…21: menu categories & items (bilingual, images, availability, order, archive), templates with live preview, QR.
+import { useNav } from '@/lib/nav';
+import { useListMotion } from '@/lib/motion';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router';
+import { useParams, useSearchParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  ArrowDown, ArrowUp, Archive, ArrowCounterClockwise, Camera, CheckCircle, CopySimple, DownloadSimple, Eye, EyeSlash, ForkKnife,
-  LinkSimple, PaintBrush, PencilSimple, Plus, Printer, QrCode, ShareNetwork, Trash, ArrowSquareOut,
+  Archive, ArrowCounterClockwise, ArrowsDownUp, ArrowSquareOut, Camera, CaretRight, Check, CheckCircle, CopySimple, DownloadSimple, Eye, EyeSlash, ForkKnife,
+  LinkSimple, PaintBrushBroad, PencilSimple, PencilSimpleLine, Plus, Printer, QrCode, ShareNetwork, Trash,
 } from '@phosphor-icons/react';
 import { DataName, L, useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';
@@ -18,13 +20,13 @@ import { parseAmount } from '@/lib/money';
 import { publicMenuUrl } from '@/lib/env';
 import { defaultQrStyle, downloadBlob, qrCardPng, qrDataUrl, type QrStyle } from '@/lib/qr';
 import {
-  BottomActionBar, Button, Card, ConfirmDialog, cx, EmptyState, ErrorState, Field, ListRow, LoadingList, Money, MoneyInput, Page,
-  SectionTitle, SelectInput, Sheet, Spinner, Switch, TextArea, TextInput, TopBar,
+  BottomActionBar, Button, Card, ConfirmDialog, cx, EmptyState, ErrorState, Field, IconButton, ListRow, LoadingList, Money, MoneyInput, MoveButtons, Page,
+  QuickTile, SectionTitle, SelectInput, Sheet, Spinner, Switch, SwitchButton, TextArea, TextInput, TopBar,
 } from '@/components/ui';
 import { toast } from '@/components/toast';
 import type { MenuCategory, MenuItem } from '@/types/domain';
 
-function useMenuMutations() {
+export function useMenuMutations() {
   const r = useRestaurant();
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
@@ -48,6 +50,7 @@ function useMenuMutations() {
 
 function CategorySheet({ open, onClose, category }: { open: boolean; onClose: () => void; category: MenuCategory | null }) {
   const r = useRestaurant();
+  const menu = useMenu(r.id);
   const { run, busy } = useMenuMutations();
   const [bn, setBn] = useState('');
   const [en, setEn] = useState('');
@@ -62,7 +65,7 @@ function CategorySheet({ open, onClose, category }: { open: boolean; onClose: ()
     const payload = { name_bn: bn.trim() || null, name_en: en.trim() || null };
     const ok = category
       ? await run(() => supabase.from('menu_categories').update(payload).eq('id', category.id))
-      : await run(() => supabase.from('menu_categories').insert({ ...payload, restaurant_id: r.id, sort_order: Date.now() % 1_000_000 }));
+      : await run(() => supabase.from('menu_categories').insert({ ...payload, restaurant_id: r.id, sort_order: nextOrder(menu.data?.categories) }));
     if (ok) onClose();
   };
   return (
@@ -75,6 +78,9 @@ function CategorySheet({ open, onClose, category }: { open: boolean; onClose: ()
   );
 }
 
+/** New rows go to the end of their list. */
+export const nextOrder = (rows: Array<{ sort_order: number }> | undefined) => Math.max(0, ...(rows ?? []).map((x) => x.sort_order)) + 1;
+
 async function swapOrder<T extends { id: string; sort_order: number }>(table: 'menu_categories' | 'menu_items', a: T, b: T) {
   const aOrder = a.sort_order === b.sort_order ? b.sort_order - 1 : b.sort_order;
   const r1 = await supabase.from(table).update({ sort_order: aOrder }).eq('id', a.id);
@@ -82,43 +88,62 @@ async function swapOrder<T extends { id: string; sort_order: number }>(table: 'm
   return supabase.from(table).update({ sort_order: a.sort_order }).eq('id', b.id);
 }
 
+function Thumb({ path, size = 60 }: { path: string | null | undefined; size?: number }) {
+  return path ? <img src={publicImageUrl(path)!} alt="" loading="lazy" width={size} height={size} className="img-in shrink-0 rounded-2xl object-cover" style={{ width: size, height: size }} />
+    : <span className="flex shrink-0 items-center justify-center rounded-2xl bg-food-tint text-food" style={{ width: size, height: size }}><ForkKnife size={size * 0.42} weight="duotone" aria-hidden /></span>;
+}
+
 export function MenuPage() {
   const r = useRestaurant();
-  const navigate = useNavigate();
-  const { digits, pick, s } = useI18n();
+  const navigate = useNav();
+  const { pick } = useI18n();
   const { data, isLoading, error, refetch } = useMenu(r.id);
   const { run, busy } = useMenuMutations();
-  const [sheet, setSheet] = useState<MenuCategory | 'new' | null>(null);
+  const [sheet, setSheet] = useState(false);
+  const [arrange, setArrange] = useState(false);
+  const listRef = useListMotion<HTMLDivElement>();
   const cats = data?.categories ?? [];
-  const count = (id: string) => (data?.items ?? []).filter((i) => i.category_id === id).length;
+  const itemsOf = (id: string) => (data?.items ?? []).filter((i) => i.category_id === id);
   return (
     <>
-      <TopBar title="menu_title" right={<Button icon={Plus} label="add_category" className="min-h-11 px-3" onClick={() => setSheet('new')} />} />
-      <Page>
-        <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <Button variant="neutral" icon={PaintBrush} label="menu_design" onClick={() => navigate('/owner/menu/templates')} />
-          <Button variant="neutral" icon={Eye} label="preview_public_menu" onClick={() => r.menu_code && window.open(publicMenuUrl(r.menu_code), '_blank', 'noopener')} />
-          <Button variant="neutral" icon={QrCode} label="nav_qr" onClick={() => navigate('/owner/qr')} />
-          <Button variant="neutral" icon={Archive} label="archived_items" onClick={() => navigate('/owner/menu/archived')} />
+      <TopBar title="menu_title" />
+      <Page className="stagger">
+        <button onClick={() => navigate('/owner/menu/library')} className="hero press flex w-full items-center gap-4 p-4 text-left">
+          <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-[22px] bg-lime text-brand-deep"><Plus size={32} weight="bold" aria-hidden /></span>
+          <span className="min-w-0 flex-1"><span className="block text-[21px] font-bold leading-tight"><L k="qa_add_food" inline /></span><span className="mt-1 block text-[15px] leading-snug text-white/85"><L k="library_hint" /></span></span>
+          <CaretRight size={22} weight="bold" aria-hidden />
+        </button>
+        <div className="mt-3 grid grid-cols-4 gap-2.5">
+          <QuickTile icon={PaintBrushBroad} tone="due" label="menu_design" onClick={() => navigate('/owner/menu/templates')} />
+          <QuickTile icon={Eye} tone="info" label="preview_public_menu" onClick={() => r.menu_code && window.open(publicMenuUrl(r.menu_code), '_blank', 'noopener')} />
+          <QuickTile icon={QrCode} tone="brand" label="nav_qr" onClick={() => navigate('/owner/qr')} />
+          <QuickTile icon={Archive} tone="mute" label="archived_items" onClick={() => navigate('/owner/menu/archived')} />
         </div>
-        {isLoading ? <LoadingList /> : error ? <ErrorState error={error} onRetry={refetch} /> : !cats.length ? (
-          <EmptyState icon={ForkKnife} title="no_categories" action={<Button size="lg" icon={Plus} label="add_category" onClick={() => setSheet('new')} />} />
-        ) : (
-          <Card className="py-1">
-            {cats.map((c, i) => (
-              <div key={c.id} className="flex items-center gap-2 border-b border-line py-2 last:border-0">
-                <button className="flex min-w-0 flex-1 flex-col text-left" onClick={() => navigate(`/owner/menu/categories/${c.id}`)}>
-                  <span className="truncate text-[18px] font-semibold">{pick(c.name_bn, c.name_en).primary}</span>
-                  <span className="text-[13px] text-ink-2"><L k="item_count" vars={{ n: digits(String(count(c.id))) }} inline />{!c.is_visible && <> · <span className="font-semibold text-warn"><L k="hidden" inline /></span></>}</span>
-                </button>
-                <Button variant="neutral" className="h-12 w-12 p-0" icon={ArrowUp} aria-label={s('move_up')} disabled={i === 0 || busy} onClick={() => void run(() => swapOrder('menu_categories', c, cats[i - 1]), null)} />
-                <Button variant="neutral" className="h-12 w-12 p-0" icon={ArrowDown} aria-label={s('move_down')} disabled={i === cats.length - 1 || busy} onClick={() => void run(() => swapOrder('menu_categories', c, cats[i + 1]), null)} />
-              </div>
-            ))}
-          </Card>
+        <SectionTitle k="categories" right={cats.length > 1 && <Button variant={arrange ? 'soft' : 'ghost'} icon={arrange ? Check : ArrowsDownUp} label={arrange ? 'done' : 'arrange'} onClick={() => setArrange(!arrange)} />} />
+        {isLoading ? <LoadingList /> : error ? <ErrorState error={error} onRetry={refetch} /> : (
+          <div ref={listRef} className="flex flex-col gap-2.5">
+            {cats.map((c, i) => {
+              const items = itemsOf(c.id);
+              const name = pick(c.name_bn, c.name_en);
+              return (
+                <div key={c.id} className="frost flex items-center gap-2 p-2.5" data-key={c.id}>
+                  <button className={cx('flex min-w-0 flex-1 items-center gap-3 text-left transition-opacity', !c.is_visible && 'opacity-60')} onClick={() => navigate(`/owner/menu/categories/${c.id}`)}>
+                    <Thumb path={items.find((x) => x.image_thumb_path)?.image_thumb_path} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[18px] font-bold leading-tight">{name.primary}</span>
+                      <span className="block truncate text-[15px] text-ink-2"><L k="item_count" vars={{ n: items.length }} inline />{!c.is_visible && <> · <b className="text-warn-ink"><L k="hidden" inline /></b></>}</span>
+                    </span>
+                    {!arrange && <CaretRight size={18} weight="bold" className="mr-1 shrink-0 text-ink-3" aria-hidden />}
+                  </button>
+                  {arrange && <MoveButtons first={i === 0} last={i === cats.length - 1} busy={busy} onMove={(d) => void run(() => swapOrder('menu_categories', c, cats[i + d]), null)} />}
+                </div>
+              );
+            })}
+            <Button variant="soft" size="lg" block icon={Plus} label="add_category" onClick={() => setSheet(true)} />
+          </div>
         )}
       </Page>
-      <CategorySheet open={!!sheet} onClose={() => setSheet(null)} category={sheet === 'new' ? null : sheet} />
+      <CategorySheet open={sheet} onClose={() => setSheet(false)} category={null} />
     </>
   );
 }
@@ -126,13 +151,15 @@ export function MenuPage() {
 export function CategoryPage() {
   const r = useRestaurant();
   const { id = '' } = useParams();
-  const navigate = useNavigate();
+  const navigate = useNav();
   const qc = useQueryClient();
   const { pick, s } = useI18n();
   const { data, isLoading, error, refetch } = useMenu(r.id);
   const { run, busy } = useMenuMutations();
   const [edit, setEdit] = useState(false);
   const [archiveQ, setArchiveQ] = useState(false);
+  const [arrange, setArrange] = useState(false);
+  const listRef = useListMotion<HTMLDivElement>();
   const cat = data?.categories.find((c) => c.id === id);
   const items = (data?.items ?? []).filter((i) => i.category_id === id);
   const toggleAvailable = async (i: MenuItem) => {
@@ -147,36 +174,37 @@ export function CategoryPage() {
   if (error || !cat) return <><TopBar back="/owner/menu" title="category" /><ErrorState error={error} onRetry={refetch} /></>;
   return (
     <>
-      <TopBar back="/owner/menu" titleNode={pick(cat.name_bn, cat.name_en).primary}
-        right={<Button variant="neutral" icon={PencilSimple} label="edit" className="min-h-11 px-3" onClick={() => setEdit(true)} />} />
+      <TopBar back="/owner/menu" titleNode={pick(cat.name_bn, cat.name_en).primary} right={<IconButton icon={PencilSimple} label="edit" onClick={() => setEdit(true)} />} />
       <Page>
         <div className="mb-4 flex flex-wrap gap-2">
+          {items.length > 1 && <Button variant={arrange ? 'soft' : 'neutral'} icon={arrange ? Check : ArrowsDownUp} label={arrange ? 'done' : 'arrange'} onClick={() => setArrange(!arrange)} />}
           <Button variant="neutral" icon={cat.is_visible ? EyeSlash : Eye} label={cat.is_visible ? 'hide_category' : 'show_category'} disabled={busy}
             onClick={() => void run(() => supabase.from('menu_categories').update({ is_visible: !cat.is_visible }).eq('id', cat.id))} />
           <Button variant="danger" icon={Archive} label="archive" onClick={() => setArchiveQ(true)} />
         </div>
-        {!items.length ? <EmptyState icon={ForkKnife} title="no_items" /> : (
-          <div className="flex flex-col gap-2">
+        {!items.length ? <EmptyState icon={ForkKnife} title="no_items" hint="library_hint" /> : (
+          <div ref={listRef} className="stagger flex flex-col gap-2.5">
             {items.map((i, idx) => (
-              <div key={i.id} className="frost flex items-center gap-3 p-2.5">
-                <button className="flex min-w-0 flex-1 items-center gap-3 text-left" onClick={() => navigate(`/owner/menu/items/${i.id}`)}>
-                  {i.image_thumb_path ? <img src={publicImageUrl(i.image_thumb_path)!} alt="" loading="lazy" className="h-14 w-14 rounded-xl object-cover" /> : <span className="flex h-14 w-14 items-center justify-center rounded-xl bg-surface-2 text-ink-3"><ForkKnife size={24} aria-hidden /></span>}
-                  <span className="min-w-0 flex-1"><DataName bn={i.name_bn} en={i.name_en} className="font-semibold" /><Money value={i.price} className="block text-[15px] font-bold" /></span>
+              <div key={i.id} data-key={i.id} className="frost flex items-center gap-3 p-2.5">
+                <button className={cx('flex min-w-0 flex-1 items-center gap-3 text-left transition-opacity duration-300', !i.is_available && 'opacity-55')} onClick={() => navigate(`/owner/menu/items/${i.id}`)}>
+                  <Thumb path={i.image_thumb_path} size={66} />
+                  <span className="min-w-0 flex-1"><DataName bn={i.name_bn} en={i.name_en} className="font-semibold" /><Money value={i.price} className="block text-[17px] font-bold text-brand" /></span>
                 </button>
-                <div className="flex flex-col gap-1">
-                  <Button variant="neutral" className="h-10 w-10 min-h-10 p-0" icon={ArrowUp} aria-label={s('move_up')} disabled={idx === 0 || busy} onClick={() => void run(() => swapOrder('menu_items', i, items[idx - 1]), null)} />
-                  <Button variant="neutral" className="h-10 w-10 min-h-10 p-0" icon={ArrowDown} aria-label={s('move_down')} disabled={idx === items.length - 1 || busy} onClick={() => void run(() => swapOrder('menu_items', i, items[idx + 1]), null)} />
-                </div>
-                <button role="switch" aria-checked={i.is_available} onClick={() => void toggleAvailable(i)}
-                  className={cx('min-h-12 min-w-[84px] rounded-2xl px-2 text-[14px] font-bold', i.is_available ? 'bg-ok-tint text-ok-ink' : 'bg-mute-tint text-mute-ink')}>
-                  <L k={i.is_available ? 'is_available' : 'is_unavailable'} />
-                </button>
+                {arrange ? <MoveButtons first={idx === 0} last={idx === items.length - 1} busy={busy} onMove={(d) => void run(() => swapOrder('menu_items', i, items[idx + d]), null)} /> : (
+                  <div className="flex w-[62px] shrink-0 flex-col items-center gap-1.5 text-center text-[14px] font-semibold text-ink-2">
+                    <SwitchButton checked={i.is_available} aria-label={`${pick(i.name_bn, i.name_en).primary} ${s('availability')}`} onChange={() => void toggleAvailable(i)} />
+                    <L k={i.is_available ? 'is_available' : 'is_unavailable'} inline={false} className="items-center" />
+                  </div>
+                )}
               </div>
             ))}
           </div>
         )}
       </Page>
-      <BottomActionBar><Button size="lg" block icon={Plus} label="add_item" onClick={() => navigate(`/owner/menu/items/new?category=${id}`)} /></BottomActionBar>
+      <BottomActionBar>
+        <Button size="lg" className="flex-1 px-3" icon={Plus} label="add_item" onClick={() => navigate(`/owner/menu/library?category=${id}`)} />
+        <Button size="lg" variant="neutral" className="px-4" icon={PencilSimpleLine} label="add_own_item" onClick={() => navigate(`/owner/menu/items/new?category=${id}`)} />
+      </BottomActionBar>
       <CategorySheet open={edit} onClose={() => setEdit(false)} category={cat} />
       <ConfirmDialog open={archiveQ} onClose={() => setArchiveQ(false)} title="archive_item_q" explain="archive_item_explain" confirmLabel="archive" variant="danger" busy={busy}
         onConfirm={async () => { if (await run(() => supabase.from('menu_categories').update({ archived_at: new Date().toISOString() }).eq('id', cat.id))) navigate('/owner/menu', { replace: true }); }} />
@@ -188,8 +216,8 @@ export function ItemFormPage() {
   const r = useRestaurant();
   const { itemId } = useParams();
   const [params] = useSearchParams();
-  const navigate = useNavigate();
-  const { pick } = useI18n();
+  const navigate = useNav();
+  const { pick, s } = useI18n();
   const { data, isLoading } = useMenu(r.id, true);
   const { run, busy } = useMenuMutations();
   const existing = itemId ? data?.items.find((i) => i.id === itemId) : undefined;
@@ -241,7 +269,7 @@ export function ItemFormPage() {
     };
     const ok = existing
       ? await run(() => supabase.from('menu_items').update(payload).eq('id', id))
-      : await run(() => supabase.from('menu_items').insert({ ...payload, id, restaurant_id: r.id, sort_order: Date.now() % 1_000_000 }));
+      : await run(() => supabase.from('menu_items').insert({ ...payload, id, restaurant_id: r.id, sort_order: nextOrder(data?.items) }));
     if (ok) {
       if (existing && existing.image_path && existing.image_path !== img.full) void removePublic([existing.image_path, existing.image_thumb_path]);   // best-effort cleanup
       navigate(`/owner/menu/categories/${f.category_id}`, { replace: true });
@@ -251,12 +279,12 @@ export function ItemFormPage() {
   const imageUrl = publicImageUrl(img.full);
   return (
     <>
-      <TopBar back title={existing ? 'edit' : 'add_item'} />
+      <TopBar back title={existing ? 'edit' : 'add_own_item'} />
       <Page>
         <Card className="mb-4">
           <p className="field-label"><L k="photo" inline /></p>
           <div className="relative overflow-hidden rounded-2xl bg-surface-2" style={{ aspectRatio: '4 / 3' }}>
-            {imageUrl ? <img src={imageUrl} alt="" className="h-full w-full object-cover" /> : <div className="flex h-full items-center justify-center text-ink-3"><ForkKnife size={56} aria-hidden /></div>}
+            {imageUrl ? <img key={imageUrl} src={imageUrl} alt="" className="img-in h-full w-full object-cover" /> : <button type="button" className="flex h-full w-full items-center justify-center text-ink-3" aria-label={s('add_photo')} onClick={() => fileRef.current?.click()}><Camera size={60} weight="duotone" aria-hidden /></button>}
             {uploading && <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/40 text-white"><Spinner className="text-white" /><L k="photo_processing" inline /></div>}
           </div>
           <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(e) => void onFile(e.target.files?.[0])} />
@@ -305,11 +333,11 @@ export function ArchivedPage() {
           <>
             {cats.length > 0 && (<><SectionTitle k="category" /><Card className="py-1">
               {cats.map((c) => <ListRow key={c.id} title={pick(c.name_bn, c.name_en).primary}
-                right={<Button variant="neutral" icon={ArrowCounterClockwise} label="restore" inline disabled={busy} onClick={() => void run(() => supabase.from('menu_categories').update({ archived_at: null }).eq('id', c.id))} />} />)}
+                action={<Button variant="soft" icon={ArrowCounterClockwise} label="restore" disabled={busy} onClick={() => void run(() => supabase.from('menu_categories').update({ archived_at: null }).eq('id', c.id))} />} />)}
             </Card></>)}
             {items.length > 0 && (<><SectionTitle k="items" /><Card className="py-1">
               {items.map((i) => <ListRow key={i.id} title={<DataName bn={i.name_bn} en={i.name_en} />} subtitle={<Money value={i.price} />}
-                right={<Button variant="neutral" icon={ArrowCounterClockwise} label="restore" inline disabled={busy} onClick={() => void run(() => supabase.from('menu_items').update({ archived_at: null }).eq('id', i.id))} />} />)}
+                action={<Button variant="soft" icon={ArrowCounterClockwise} label="restore" disabled={busy} onClick={() => void run(() => supabase.from('menu_items').update({ archived_at: null }).eq('id', i.id))} />} />)}
             </Card></>)}
           </>
         )}
@@ -318,61 +346,42 @@ export function ArchivedPage() {
   );
 }
 
-const TEMPLATES: Array<{ key: string; swatch: string[]; font: string }> = [
-  { key: 'classic', swatch: ['#FBF8F1', '#7A1F2B', '#B08D57', '#1F1A17'], font: 'serif' },
-  { key: 'modern_cards', swatch: ['#F5F6F8', '#F97316', '#FFFFFF', '#111827'], font: 'sans-serif' },
-  { key: 'minimal', swatch: ['#FFFFFF', '#2563EB', '#F3F4F6', '#111111'], font: 'sans-serif' },
-  { key: 'premium_dark', swatch: ['#0E0E10', '#C9A45C', '#1A1A1E', '#F3EEE3'], font: 'serif' },
-  { key: 'bengali_heritage', swatch: ['#FAF3E3', '#B5502F', '#1F5135', '#D9A21B'], font: 'serif' },
-];
-const TEMPLATE_NAMES: Record<string, [string, string]> = {
-  classic: ['ক্লাসিক রেস্টুরেন্ট', 'Classic Restaurant'], modern_cards: ['মডার্ন কার্ড', 'Modern Cards'], minimal: ['মিনিমাল মেনু', 'Minimal Menu'],
-  premium_dark: ['প্রিমিয়াম ডার্ক', 'Premium Dark'], bengali_heritage: ['বাংলা ঐতিহ্য', 'Bengali Heritage'],
+/** The five public menu themes: name, and what it feels like. Thumbnails are real screenshots (npm run menu:previews). */
+const TEMPLATES: Record<string, { name: [string, string]; note: [string, string] }> = {
+  modern_cards: { name: ['ফুড অ্যাপ', 'Food App'], note: ['বড় ছবি, ডেলিভারি অ্যাপের মতো', 'Big photos, like a delivery app'] },
+  classic: { name: ['ক্লাসিক বিস্ত্রো', 'Classic Bistro'], note: ['ছাপানো মেনু কার্ডের মতো', 'Like a printed menu card'] },
+  bengali_heritage: { name: ['নকশি বাংলা', 'Nokshi Bangla'], note: ['নকশিকাঁথা আর রিকশা আর্ট', 'Nokshi kantha and rickshaw art'] },
+  premium_dark: { name: ['ব্ল্যাক গোল্ড', 'Black & Gold'], note: ['অভিজাত ফাইন ডাইনিং', 'Elegant fine dining'] },
+  minimal: { name: ['ক্যাফে', 'Café'], note: ['সাদামাটা, শুধু লেখা', 'Clean and simple, text first'] },
 };
-
-function TemplateThumb({ t }: { t: (typeof TEMPLATES)[number] }) {
-  const [bg, accent, card, ink] = t.swatch;
-  return (
-    <div className="overflow-hidden rounded-2xl border border-line" style={{ background: bg, aspectRatio: '3 / 4' }} aria-hidden>
-      <div className="h-[22%]" style={{ background: t.key === 'premium_dark' ? `linear-gradient(180deg, #2a2a30, ${bg})` : accent, opacity: t.key === 'minimal' ? 0.15 : 1 }} />
-      <div className="flex flex-col gap-1.5 p-2">
-        <div className="h-2.5 w-2/3 rounded" style={{ background: ink, opacity: 0.85, fontFamily: t.font }} />
-        {t.key === 'modern_cards' ? (
-          <div className="grid grid-cols-2 gap-1.5">{[0, 1, 2, 3].map((i) => <div key={i} className="h-10 rounded-lg" style={{ background: card, boxShadow: '0 1px 2px rgba(0,0,0,.12)' }} />)}</div>
-        ) : [0, 1, 2, 3].map((i) => (
-          <div key={i} className="flex items-center gap-1.5">
-            {t.key !== 'minimal' && <div className="h-5 w-5 rounded-full" style={{ background: accent, opacity: 0.6 }} />}
-            <div className="h-2 flex-1 rounded" style={{ background: ink, opacity: 0.35 }} />
-            <div className="h-2 w-6 rounded" style={{ background: accent }} />
-          </div>
-        ))}
-        {t.key === 'bengali_heritage' && <div className="mt-1 h-1 rounded" style={{ background: `repeating-linear-gradient(90deg, ${accent} 0 6px, transparent 6px 10px)` }} />}
-      </div>
-    </div>
-  );
-}
 
 export function TemplatesPage() {
   const r = useRestaurant();
-  const navigate = useNavigate();
-  const { mode } = useI18n();
+  const navigate = useNav();
+  const { pick } = useI18n();
   const settings = useSettings(r.id);
   const current = settings.data?.menu_template_key;
   return (
     <>
       <TopBar back="/owner/menu" title="menu_design" />
       <Page wide>
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
-          {TEMPLATES.map((t) => (
-            <button key={t.key} className={cx('frost p-2 text-left', current === t.key && 'ring-2 ring-brand')} onClick={() => navigate(`/owner/menu/templates/${t.key}`)}>
-              <TemplateThumb t={t} />
-              <div className="mt-2 px-1">
-                <div className="font-bold">{mode === 'en' ? TEMPLATE_NAMES[t.key][1] : TEMPLATE_NAMES[t.key][0]}</div>
-                {mode === 'bn_en' && <div className="text-[13px] text-ink-2">{TEMPLATE_NAMES[t.key][1]}</div>}
-                {current === t.key && <span className="badge mt-1 bg-ok-tint text-ok-ink"><CheckCircle size={14} weight="fill" aria-hidden /><L k="current_design" inline /></span>}
-              </div>
-            </button>
-          ))}
+        <div className="stagger grid grid-cols-2 gap-x-3 gap-y-5 md:grid-cols-3 lg:grid-cols-5">
+          {Object.entries(TEMPLATES).map(([key, t]) => {
+            const name = pick(...t.name);
+            return (
+              <button key={key} className="press flex flex-col text-left" onClick={() => navigate(`/owner/menu/templates/${key}`)}>
+                <span className={cx('relative block overflow-hidden rounded-[24px] border-[5px] bg-surface shadow-[var(--shadow-e2)]', current === key ? 'border-brand-bright' : 'border-white')}>
+                  <img src={`/menu-previews/${key}.webp`} alt="" width={390} height={693} loading="lazy" className="block h-auto w-full" />
+                  {current === key && <span className="badge pop absolute inset-x-2 bottom-2 justify-center bg-brand text-white"><CheckCircle size={17} weight="fill" aria-hidden /><L k="in_use" inline /></span>}
+                </span>
+                <span className="mt-2.5 block px-1">
+                  <span className="block text-[18px] font-bold leading-tight">{name.primary}</span>
+                  {name.secondary && <span className="block text-[14px] text-ink-2">{name.secondary}</span>}
+                  <span className="mt-0.5 block text-[15px] leading-snug text-ink-2">{pick(...t.note).primary}</span>
+                </span>
+              </button>
+            );
+          })}
         </div>
       </Page>
     </>
@@ -382,10 +391,10 @@ export function TemplatesPage() {
 export function TemplatePreviewPage() {
   const r = useRestaurant();
   const { key = 'modern_cards' } = useParams();
-  const navigate = useNavigate();
+  const navigate = useNav();
   const qc = useQueryClient();
   const settings = useSettings(r.id);
-  const { mode } = useI18n();
+  const { pick } = useI18n();
   const [busy, setBusy] = useState(false);
   const url = r.menu_code ? `/m/${r.menu_code}?template=${key}` : null;
   const apply = async () => {
@@ -400,10 +409,10 @@ export function TemplatePreviewPage() {
   };
   return (
     <div className="flex h-dvh flex-col">
-      <TopBar back="/owner/menu/templates" titleNode={<><L k="preview" inline /> · {mode === 'en' ? TEMPLATE_NAMES[key]?.[1] : TEMPLATE_NAMES[key]?.[0]}</>} />
-      <p className="bg-info-tint px-4 py-2 text-center text-[14px] font-medium text-info-ink"><L k="preview_explain" inline /></p>
+      <TopBar back="/owner/menu/templates" titleNode={TEMPLATES[key] ? pick(...TEMPLATES[key].name).primary : key} />
+      <p className="bg-brand-tint px-4 py-2 text-center text-[15px] font-medium text-brand"><L k="preview_explain" /></p>
       {url ? <iframe title="menu preview" src={url} className="w-full flex-1 border-0 bg-white" /> : <ErrorState error={toAppError({ message: 'FORBIDDEN' })} />}
-      <div className="glass p-3 pb-[calc(12px+var(--safe-bottom))]">
+      <div className="relative z-10 bg-surface p-3 pb-[calc(12px+var(--safe-bottom))] shadow-[var(--shadow-e2)]">
         <div className="mx-auto max-w-3xl">
           <Button size="lg" block icon={CheckCircle} label={settings.data?.menu_template_key === key ? 'current_design' : 'use_this_design'} disabled={settings.data?.menu_template_key === key} loading={busy} onClick={() => void apply()} />
         </div>
@@ -412,7 +421,7 @@ export function TemplatePreviewPage() {
   );
 }
 
-const QR_COLORS = ['#0B1220', '#1D4ED8', '#7A1F2B', '#1F5135', '#B5502F'];
+const QR_COLORS = ['#0D1B15', '#0A7A4B', '#1B67CC', '#7A1F2B', '#B5502F'];
 
 export function QrPage() {
   const r = useRestaurant();
@@ -438,10 +447,10 @@ export function QrPage() {
       <Page>
         <p className="mb-3 text-ink-2"><L k="qr_explain" /></p>
         <div className="print-area frost mx-auto flex max-w-sm flex-col items-center p-6 text-center">
-          <h2 className="text-[22px] font-extrabold">{title}</h2>
+          <h2 className="text-[22px] font-bold">{title}</h2>
           {dataUrl ? <img src={dataUrl} alt={url} width={300} height={300} className="my-3 aspect-square h-auto w-full max-w-[300px]" /> : <div className="my-3 flex h-[300px] items-center justify-center"><Spinner /></div>}
           <p className="font-semibold">{subtitle}</p>
-          <p className="mt-1 break-all text-[13px] text-ink-2">{url.replace(/^https?:\/\//, '')}</p>
+          <p className="mt-1 break-all text-[14px] text-ink-2">{url.replace(/^https?:\/\//, '')}</p>
         </div>
         <div className="no-print">
           <p className="mb-2 mt-5 font-semibold"><L k="qr_color" /></p>

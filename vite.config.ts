@@ -46,8 +46,8 @@ export default defineConfig({
         scope: '/',
         display: 'standalone',
         orientation: 'any',
-        theme_color: '#1D4ED8',
-        background_color: '#F3F5FA',
+        theme_color: '#0A7A4B',
+        background_color: '#F4F7F5',
         categories: ['business', 'food', 'productivity'],
         icons: [
           { src: '/icons/pwa-192.png', sizes: '192x192', type: 'image/png' },
@@ -60,8 +60,9 @@ export default defineConfig({
         // Staff devices precache only what the staff app renders offline: Bengali + basic Latin fonts. Other font
         // subsets and the customer-menu template fonts still load on demand (unicode-range) when online.
         globIgnores: [
+          'photo-credits.html',
           '**/*-{latin-ext,cyrillic,cyrillic-ext,greek,greek-ext,vietnamese}-*.woff2',
-          '**/{noto-serif-bengali,playfair-display,cormorant-garamond}-*.woff2',
+          '**/{playfair-display,galada,tiro-bangla,marcellus,baloo-da-2}-*.woff2',
         ],
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
       },

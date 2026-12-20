@@ -1,8 +1,8 @@
 // Domain components shared by owner, waiter and kitchen screens.
 import type { ReactNode } from 'react';
 import {
-  Bell, CheckCircle, CookingPot, Hourglass, HandCoins, Receipt as ReceiptIcon, UsersThree, XCircle, PencilCircle, Timer, User,
-  WifiHigh, WifiSlash, type Icon as PhIcon, Armchair,
+  Bell, CheckCircle, CookingPot, Hourglass, HandCoins, Receipt as ReceiptIcon, XCircle, PencilCircle, Timer, User,
+  WifiSlash, ForkKnife, type Icon as PhIcon, Armchair,
 } from '@phosphor-icons/react';
 import { DataName, L, useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';
@@ -10,6 +10,7 @@ import type { BillDetail, BillStatus, Order, OrderItem, OrderStatus, PaymentMeth
 import { cx, Money } from './ui';
 import { minutesSince } from '@/lib/time';
 import { useRealtimeStatus } from '@/lib/realtime';
+import { haptic } from '@/lib/device';
 import { useAvatarUrl } from '@/lib/storage';
 import { usePrefs } from '@/app/stores';
 
@@ -49,9 +50,9 @@ export function RealtimeDot() {
   if (status === 'idle') return null;
   const live = status === 'live';
   return (
-    <span className={cx('badge', live ? 'bg-ok-tint text-ok-ink' : 'bg-warn-tint text-warn-ink')} title={live ? 'live' : 'reconnecting'}>
-      {live ? <WifiHigh size={16} aria-hidden /> : <WifiSlash size={16} aria-hidden />}
-      <span className="hidden sm:inline"><L k={live ? 'live' : 'realtime_degraded'} inline /></span>
+    <span className={cx('badge shrink-0 whitespace-nowrap', live ? 'bg-ok-tint text-ok-ink' : 'bg-warn-tint text-warn-ink')} title={live ? 'live' : 'reconnecting'}>
+      {live ? <span className="live-dot" aria-hidden /> : <WifiSlash size={16} aria-hidden />}
+      <span className="hidden xl:inline"><L k={live ? 'live' : 'realtime_degraded'} inline /></span>
     </span>
   );
 }
@@ -70,41 +71,42 @@ export function Avatar({ path, name, size = 40 }: { path: string | null | undefi
 
 // ───────────── Table tile (FR-WTR-01, FR-OWN-TBL-03) ─────────────
 export function TableTile({ t, onClick, now }: { t: TableOverview; onClick: () => void; now: number }) {
-  const { digits, s } = useI18n();
+  const { s } = useI18n();
   const occ = !!t.session;
-  const mins = occ ? minutesSince(t.session!.opened_at, now) : 0;
   const o = t.session?.orders;
+  const cooking = occ ? o!.preparing + o!.new : 0;
   return (
-    <button onClick={onClick} aria-label={`${s('table')} ${t.label}, ${s(occ ? 'occupied' : 'available')}`}
-      className={cx('relative flex min-h-[124px] flex-col justify-between rounded-[20px] border-2 p-3 text-left transition-colors active:scale-[0.98]',
-        occ ? 'border-bad bg-bad-tint text-bad-ink' : 'border-ok bg-surface text-ink')}>
+    <button onClick={() => { haptic.tap(); onClick(); }} aria-label={`${s('table')} ${t.label}, ${s(occ ? 'occupied' : 'available')}`}
+      className={cx('press relative flex min-h-[136px] flex-col justify-between rounded-[24px] border-[1.5px] p-3.5 text-left',
+        occ ? 'border-[#f2b3ba] bg-bad-tint text-bad-ink' : 'border-line bg-surface text-ink shadow-[var(--shadow-e1)]')}>
       <div className="flex items-start justify-between gap-2">
-        <span className="text-[26px] font-extrabold leading-none tracking-tight">{digits(t.label)}</span>
-        {occ ? <UsersThree size={28} weight="fill" className="text-bad" aria-hidden /> : <CheckCircle size={28} weight="fill" className="text-ok" aria-hidden />}
+        <span className="text-[30px] font-bold leading-none">{t.label}</span>
+        {occ && o!.ready > 0 ? (
+          <span className="badge pop -mr-0.5 bg-brand text-white shadow-[var(--shadow-brand)]"><Bell size={16} weight="fill" className="bell" aria-hidden />{o!.ready} {s('st_ready')}</span>
+        ) : (
+          <span className={cx('flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl', occ ? 'bg-bad text-white' : 'bg-ok-tint text-ok')}>
+            {occ ? <ForkKnife size={22} weight="fill" aria-hidden /> : <Armchair size={23} weight="duotone" aria-hidden />}
+          </span>
+        )}
       </div>
-      <div>
-        <div className={cx('text-[15px] font-bold', occ ? 'text-bad-ink' : 'text-ok-ink')}><L k={occ ? 'occupied' : 'available'} inline /></div>
+      <div className="w-full">
+        <div className={cx('flex items-center gap-2 text-[16px] font-bold', occ ? 'text-bad-ink' : 'text-ok-ink')}>
+          <span className={cx('h-2 w-2 shrink-0 rounded-full', occ ? 'bg-bad' : 'bg-brand-bright')} aria-hidden /><L k={occ ? 'occupied' : 'available'} inline />
+        </div>
         {occ && (
-          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] font-semibold">
-            <span className="inline-flex items-center gap-1"><Timer size={14} aria-hidden />{digits(String(mins))}′</span>
-            <span><L k="orders_count" vars={{ n: o!.total }} inline /></span>
-            <span className="inline-flex gap-1" aria-hidden>
-              {Array.from({ length: Math.min(o!.preparing + o!.new, 6) }).map((_, i) => <span key={`p${i}`} className="h-2.5 w-2.5 rounded-full bg-warn" />)}
-              {Array.from({ length: Math.min(o!.ready, 6) }).map((_, i) => <span key={`r${i}`} className="h-2.5 w-2.5 rounded-full bg-ok" />)}
-            </span>
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[14px] font-semibold">
+            <span className="inline-flex items-center gap-1"><Timer size={16} weight="bold" aria-hidden />{minutesSince(t.session!.opened_at, now)}′</span>
+            <span className="inline-flex items-center gap-1" title={s('orders_count', { n: o!.total })}><ReceiptIcon size={16} weight="bold" aria-hidden />{o!.total}</span>
+            {cooking > 0 && <span className="inline-flex items-center gap-1 text-warn-ink" title={s('st_preparing')}><CookingPot size={16} weight="fill" aria-hidden />{cooking}</span>}
           </div>
         )}
       </div>
-      {occ && o!.ready > 0 && (
-        <span className="pulse-once absolute -right-1 -top-2 badge bg-ok text-white shadow"><CheckCircle size={14} weight="fill" aria-hidden />{digits(String(o!.ready))} <L k="st_ready" inline /></span>
-      )}
     </button>
   );
 }
 
 // ───────────── Order item lines ─────────────
 export function ItemLines({ items, showPrices, large }: { items: OrderItem[]; showPrices?: boolean; large?: boolean }) {
-  const { digits } = useI18n();
   return (
     <ul className="flex flex-col gap-1.5">
       {items.map((it) => {
@@ -114,7 +116,7 @@ export function ItemLines({ items, showPrices, large }: { items: OrderItem[]; sh
           <li key={it.id} className={cx('flex items-start justify-between gap-2', large ? 'text-[21px] font-semibold' : 'text-[16px]')}>
             <div className={cx('min-w-0', removed && 'line-through opacity-60')}>
               <DataName bn={it.item_name_bn} en={it.item_name_en} />
-              <span className="ml-1 font-bold">× {changed ? <><s className="opacity-60">{digits(String(it.ordered_quantity))}</s> {digits(String(it.quantity))}</> : digits(String(it.quantity))}</span>
+              <span className="ml-1 font-bold">× {changed ? <><s className="opacity-60">{it.ordered_quantity}</s> {it.quantity}</> : it.quantity}</span>
               {(it.customizations.length > 0 || it.note) && (
                 <div className="mt-1 flex flex-wrap gap-1">
                   {it.customizations.map((c) => <span key={c.key} className="chip-custom"><DataName bn={c.bn} en={c.en} secondaryClassName="hidden" /></span>)}
@@ -132,24 +134,23 @@ export function ItemLines({ items, showPrices, large }: { items: OrderItem[]; sh
 }
 
 export function OrderCard({ order, now, footer, onClick, showPrices }: { order: Order; now: number; footer?: ReactNode; onClick?: () => void; showPrices?: boolean }) {
-  const { digits } = useI18n();
   const Tag = onClick ? 'button' : 'div';
   return (
-    <Tag onClick={onClick} className={cx('frost block w-full p-4 text-left', order.status === 'cancelled' && 'opacity-70')}>
+    <Tag onClick={onClick} className={cx('frost block w-full p-4 text-left', onClick && 'press', order.status === 'cancelled' && 'opacity-70')}>
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="text-[19px] font-bold">#{digits(String(order.order_no))}</span>
+          <span className="text-[19px] font-bold">#{order.order_no}</span>
           <span className="text-[15px] font-semibold text-ink-2"><L k="table_label_x" vars={{ label: order.table_label }} inline /></span>
         </div>
         <OrderStatusBadge status={order.status} />
       </div>
       <ItemLines items={order.items} showPrices={showPrices} />
       {order.note && <p className="mt-2 rounded-xl bg-surface-2 px-3 py-2 text-[15px]">✎ {order.note}</p>}
-      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-ink-2">
+      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[14px] text-ink-2">
         <span><L k="original_waiter" inline />: <b className="text-ink">{order.created_by_name}</b></span>
         {order.picked_up_by_name && <span><L k="pickup_waiter" inline />: <b className="text-ink">{order.picked_up_by_name}</b></span>}
-        <span className="inline-flex items-center gap-1"><Timer size={14} aria-hidden />{digits(String(minutesSince(order.created_at, now)))}′</span>
-        {order.bill_no && <span className="badge bg-surface-2"><ReceiptIcon size={14} aria-hidden />#{digits(String(order.bill_no))}</span>}
+        <span className="inline-flex items-center gap-1"><Timer size={14} aria-hidden />{minutesSince(order.created_at, now)}′</span>
+        {order.bill_no && <span className="badge bg-surface-2"><ReceiptIcon size={14} aria-hidden />#{order.bill_no}</span>}
         {showPrices && order.subtotal !== null && <Money value={order.subtotal} className="ml-auto font-bold text-ink" />}
       </div>
       {footer && <div className="mt-3">{footer}</div>}
@@ -161,7 +162,7 @@ export function OrderCard({ order, now, footer, onClick, showPrices }: { order: 
 const STAMP: Record<BillStatus, MessageKey> = { open: 'stamp_open', paid: 'stamp_paid', partially_paid: 'stamp_partial', due: 'stamp_due', written_off: 'stamp_paid', void: 'stamp_void' };
 
 export function ReceiptView({ detail, showStamp = true }: { detail: BillDetail; showStamp?: boolean }) {
-  const { digits, dateTime, pick } = useI18n();
+  const { dateTime, pick } = useI18n();
   const width = usePrefs((s) => s.receiptWidth);
   const b = detail.bill;
   const h = b.header_snapshot;
@@ -174,23 +175,23 @@ export function ReceiptView({ detail, showStamp = true }: { detail: BillDetail; 
     <article className={cx('receipt print-area relative mx-auto w-full max-w-sm p-5 shadow-[var(--shadow-e2)]', width === 58 && 'w58')}>
       {showStamp && (
         <div className={cx('absolute right-4 top-16 rotate-[-12deg] rounded-lg border-4 px-2 py-0.5 text-[18px] font-black uppercase opacity-80',
-          b.status === 'paid' ? 'border-green-700 text-green-700' : b.status === 'void' ? 'border-gray-500 text-gray-500' : 'border-violet-700 text-violet-700')}>
+          b.status === 'paid' ? 'border-ok text-ok' : b.status === 'void' ? 'border-mute text-mute' : 'border-due text-due')}>
           <L k={STAMP[b.status]} inline />
         </div>
       )}
       <header className="text-center">
-        <div className="text-[19px] font-extrabold leading-tight">{h.name_bn ? `${h.name_bn}` : h.name}</div>
+        <div className="text-[19px] font-bold leading-tight">{h.name_bn ? `${h.name_bn}` : h.name}</div>
         {h.name_bn && <div className="text-[14px] font-semibold">{h.name}</div>}
         <div className="text-[13px]">{h.address}</div>
         <div className="text-[13px]">☎ {h.contact_phone}</div>
       </header>
       <div className="rule" />
       <div className="text-[13px]">
-        {row(<><L k="bill_no" inline /></>, `#${digits(String(b.bill_no))}`)}
-        {b.table_label_snapshot && row(<L k="table" inline />, digits(b.table_label_snapshot))}
+        {row(<><L k="bill_no" inline /></>, `#${b.bill_no}`)}
+        {b.table_label_snapshot && row(<L k="table" inline />, b.table_label_snapshot)}
         {b.source === 'direct' && row(<L k="source_direct" inline />, '✓')}
         {row(<L k="date" inline />, dateTime(b.created_at))}
-        {detail.orders.length > 0 && row(<L k="order_no" inline />, detail.orders.map((o) => `#${digits(String(o.order_no))}`).join(', '))}
+        {detail.orders.length > 0 && row(<L k="order_no" inline />, detail.orders.map((o) => `#${o.order_no}`).join(', '))}
       </div>
       <div className="rule" />
       <table className="w-full text-[14px]">
@@ -204,7 +205,7 @@ export function ReceiptView({ detail, showStamp = true }: { detail: BillDetail; 
                 <td className="py-0.5 pr-1">
                   {n.primary}
                   <div className="text-[12px] opacity-75">
-                    {changed ? <>{digits(String(it.ordered_quantity))} → {digits(String(it.billed_quantity))}</> : digits(String(it.billed_quantity))} × <Money value={it.unit_price} />
+                    {changed ? <>{it.ordered_quantity} → {it.billed_quantity}</> : it.billed_quantity} × <Money value={it.unit_price} />
                   </div>
                 </td>
                 <td className="py-0.5 text-right"><Money value={it.line_total} /></td>
@@ -216,8 +217,8 @@ export function ReceiptView({ detail, showStamp = true }: { detail: BillDetail; 
       <div className="rule" />
       <div className="flex flex-col gap-0.5 text-[14px]">
         {hasCharges && row(<L k="subtotal" inline />, <Money value={b.subtotal} />)}
-        {Number(b.vat_amount) > 0 && row(<><L k="vat" inline /> {digits(String(Number(b.vat_percent)))}%</>, <Money value={b.vat_amount} />)}
-        {Number(b.service_charge_amount) > 0 && row(<><L k="service_charge" inline /> {digits(String(Number(b.service_charge_percent)))}%</>, <Money value={b.service_charge_amount} />)}
+        {Number(b.vat_amount) > 0 && row(<><L k="vat" inline /> {Number(b.vat_percent)}%</>, <Money value={b.vat_amount} />)}
+        {Number(b.service_charge_amount) > 0 && row(<><L k="service_charge" inline /> {Number(b.service_charge_percent)}%</>, <Money value={b.service_charge_amount} />)}
         {Number(b.rounding_adjustment) !== 0 && row(<L k="rounding" inline />, <Money value={b.rounding_adjustment} />)}
         {row(<L k="total" inline />, <Money value={b.total_amount} />, true)}
       </div>
@@ -249,8 +250,4 @@ export function ReceiptView({ detail, showStamp = true }: { detail: BillDetail; 
       </footer>
     </article>
   );
-}
-
-export function TableIcon() {
-  return <Armchair size={22} aria-hidden />;
 }

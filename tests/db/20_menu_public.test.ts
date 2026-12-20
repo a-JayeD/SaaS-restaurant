@@ -27,6 +27,20 @@ describe('menu management (Module C)', () => {
     expect(aud.n).toBeGreaterThanOrEqual(2);
   });
 
+  it('owner adds a food-library dish exactly as the app sends it; customers see its photo path; waiters cannot (D-69)', async () => {
+    const insertCategory = `insert into public.menu_categories (restaurant_id, name_bn, name_en, sort_order) values ($1, 'ভাত ও বিরিয়ানি', 'Rice & Biryani', 9) returning id`;
+    const insertItem = `insert into public.menu_items (restaurant_id, category_id, price, is_available, sort_order, name_bn, name_en, description_bn, description_en, image_path, image_thumb_path)
+      values ($1, $2, 320, true, 1, 'কাচ্চি বিরিয়ানি', 'Kacchi Biryani', 'খাসির মাংস', 'Mutton', 'library/kacchi-biryani-960.webp', 'library/kacchi-biryani-320.webp') returning id`;
+    const [cat] = await query(f.r.owner, insertCategory, [f.r.id]);
+    const [item] = await query(f.r.owner, insertItem, [f.r.id, cat.id]);
+    const menu = await rpc('anon', 'get_public_menu', { p_menu_code: f.r.menuCode });
+    const shown = menu.categories.find((c: any) => c.id === cat.id).items[0];
+    expect(shown.image).toEqual({ thumb: 'library/kacchi-biryani-320.webp', full: 'library/kacchi-biryani-960.webp' });
+    await expectCode(query(f.waiter1, insertItem, [f.r.id, cat.id]), 'new row violates row-level security policy for table "menu_items"');
+    await query(f.r.owner, `update public.menu_items set archived_at = now() where id = $1`, [item.id]);       // leave the shared fixture as it was
+    await query(f.r.owner, `update public.menu_categories set archived_at = now() where id = $1`, [cat.id]);
+  });
+
   it('a price change never alters historical order or bill snapshots (FR-OWN-MENU-06)', async () => {
     const o = await placeOrder(f.waiter1, f.r, f.tables['01'], [{ id: f.menu.items.burger.id, qty: 2 }]);
     await query(f.r.owner, `update public.menu_items set price = 999 where id = $1`, [f.menu.items.burger.id]);

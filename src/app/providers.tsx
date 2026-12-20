@@ -1,9 +1,7 @@
 import { useEffect, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { useAuthListener, useMe } from './session';
-import { usePrefs } from './stores';
-import { detectLowEnd } from '@/lib/device';
-import { setSoundEnabled, unlockAudio } from '@/lib/audio';
+import { useAuthListener } from './session';
+import { useI18n } from '@/i18n/i18n';
 import { AppError } from '@/lib/errors';
 
 export const queryClient = new QueryClient({
@@ -19,26 +17,12 @@ export const queryClient = new QueryClient({
   },
 });
 
-/** Applies theme, Lite mode and lang attributes to <html> (UI_UX §2.2, §3). */
-function DocumentPrefs() {
-  const prefs = usePrefs();
-  const { data: me } = useMe();
+/** Keeps <html lang> in step with the chosen language. */
+function DocumentLang() {
+  const { mode } = useI18n();
   useEffect(() => {
-    const root = document.documentElement;
-    const theme = prefs.theme !== 'system' ? prefs.theme : (me?.profile?.theme as string) && me?.profile?.theme !== 'system' ? me!.profile!.theme : null;
-    const media = window.matchMedia('(prefers-color-scheme: dark)');
-    const apply = () => {
-      const forcedDark = root.dataset.forceTheme === 'dark';
-      root.dataset.theme = forcedDark ? 'dark' : theme ?? (media.matches ? 'dark' : 'light');
-    };
-    apply();
-    media.addEventListener('change', apply);
-    const lite = prefs.lite === 'on' || (prefs.lite === 'auto' && detectLowEnd());
-    root.dataset.lite = String(lite);
-    root.lang = prefs.lang === 'en' ? 'en' : 'bn';
-    setSoundEnabled(prefs.sound);
-    return () => media.removeEventListener('change', apply);
-  }, [prefs.theme, prefs.lite, prefs.lang, prefs.sound, me]);
+    document.documentElement.lang = mode === 'en' ? 'en' : 'bn';
+  }, [mode]);
   return null;
 }
 
@@ -48,15 +32,10 @@ function AuthBridge({ children }: { children: ReactNode }) {
 }
 
 export function Providers({ children }: { children: ReactNode }) {
-  useEffect(() => {
-    const unlock = () => unlockAudio();
-    window.addEventListener('pointerdown', unlock, { once: false, passive: true });
-    return () => window.removeEventListener('pointerdown', unlock);
-  }, []);
   return (
     <QueryClientProvider client={queryClient}>
       <AuthBridge>
-        <DocumentPrefs />
+        <DocumentLang />
         {children}
       </AuthBridge>
     </QueryClientProvider>

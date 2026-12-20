@@ -1,4 +1,4 @@
-// Shared settlement form (FR-PAY-01…06, W-36): used by waiter settle, owner counter settle and direct sale.
+// Shared settlement form (FR-PAY-01…06, W-36): used by waiter settle and owner counter settle.
 import { useMemo, useState } from 'react';
 import { CheckCircle, CircleHalf, Hourglass, Plus, Trash, type Icon as PhIcon } from '@phosphor-icons/react';
 import { L, useI18n } from '@/i18n/i18n';
@@ -22,13 +22,13 @@ const DUE_REASONS: MessageKey[] = ['due_regular', 'due_later', 'due_short', 'due
 function OptionCard({ icon: Icon, title, hint, selected, onClick, tone }: { icon: PhIcon; title: MessageKey; hint: MessageKey; selected: boolean; onClick: () => void; tone: string }) {
   return (
     <button type="button" onClick={onClick} aria-pressed={selected}
-      className={cx('frost flex min-h-[88px] w-full items-center gap-3 p-4 text-left transition-colors', selected && 'ring-2 ring-brand')}>
-      <span className={cx('flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl', tone)}><Icon size={30} weight="fill" aria-hidden /></span>
+      className={cx('frost press flex min-h-[84px] w-full items-center gap-3 p-4 text-left', selected && 'border-brand-bright bg-[#f3fcf7] ring-2 ring-brand-bright')}>
+      <span className={cx('flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl', tone)}><Icon size={27} weight="duotone" aria-hidden /></span>
       <span className="min-w-0 flex-1">
         <span className="block text-[18px] font-bold"><L k={title} /></span>
         <span className="block text-[14px] text-ink-2"><L k={hint} inline /></span>
       </span>
-      {selected && <CheckCircle size={28} weight="fill" className="text-brand" aria-hidden />}
+      {selected && <CheckCircle size={28} weight="fill" className="pop text-brand-bright" aria-hidden />}
     </button>
   );
 }
@@ -48,9 +48,9 @@ function CashHelper({ amountPaisa, tendered, setTendered }: { amountPaisa: numbe
     <div className="mt-3 rounded-2xl bg-surface-2 p-3">
       <Field label="amount_given" optional><MoneyInput value={tendered} onChange={setTendered} /></Field>
       {change !== null && change >= 0 && (
-        <div className="flex items-baseline justify-between">
+        <div className="pop flex items-baseline justify-between">
           <span className="font-semibold"><L k="give_change" /></span>
-          <span className="money text-[34px] font-extrabold text-ok"><Money value={fromPaisa(change)} /></span>
+          <span className="money text-[34px] font-bold text-ok"><Money value={fromPaisa(change)} /></span>
         </div>
       )}
       {change !== null && change < 0 && <p className="text-[14px] font-semibold text-bad"><L k="err_PAYMENT_EXCEEDS_DUE" inline /></p>}
@@ -133,9 +133,9 @@ export function PaymentForm({ totalDue, busy, onSubmit, submitLabel = 'confirm_p
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="frost flex items-baseline justify-between p-4">
-        <span className="font-semibold"><L k="pay_total_due" /></span>
-        <span className="money text-[34px] font-extrabold"><Money value={totalDue} /></span>
+      <div className="hero rise flex items-center justify-between gap-3 px-5 py-4">
+        <span className="text-[17px] font-semibold text-white/85"><L k="pay_total_due" /></span>
+        <span className="money text-[38px] font-bold leading-none"><Money value={totalDue} /></span>
       </div>
 
       <OptionCard icon={CheckCircle} title="fully_paid" hint="fully_paid_hint" selected={mode === 'full'} onClick={() => setMode('full')} tone="bg-ok-tint text-ok" />
@@ -143,14 +143,14 @@ export function PaymentForm({ totalDue, busy, onSubmit, submitLabel = 'confirm_p
       {duePaisa > 0 && <OptionCard icon={Hourglass} title="due" hint="due_hint" selected={mode === 'due'} onClick={() => setMode('due')} tone="bg-due-tint text-due" />}
 
       {mode === 'full' && duePaisa > 0 && (
-        <section className="frost p-4">
+        <section className="frost rise p-4">
           <h3 className="mb-3 font-semibold"><L k="payment_method" /></h3>
           {lines.map((l, i) => (
             <div key={i} className={cx(i > 0 && 'mt-4 border-t border-line pt-4')}>
               {split && (
                 <div className="mb-3 flex items-end gap-2">
                   <div className="flex-1"><Field label="amount"><MoneyInput value={l.amount} onChange={(v) => setLine(i, { amount: v })} /></Field></div>
-                  <Button variant="danger" className="mb-4" icon={Trash} aria-label={s('remove_line')} onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))} />
+                  <Button variant="danger" className="btn-icon mb-4" icon={Trash} aria-label={s('remove_line')} onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))} />
                 </div>
               )}
               {lineEditor(l, i, split ? toPaisa(parseAmount(l.amount) ?? 0) : duePaisa)}
@@ -169,7 +169,7 @@ export function PaymentForm({ totalDue, busy, onSubmit, submitLabel = 'confirm_p
       )}
 
       {mode === 'partial' && (
-        <section className="frost p-4">
+        <section className="frost rise p-4">
           <Field label="received_now" error={touched && !calc.valid ? 'err_VALIDATION_FAILED' : null}>
             <MoneyInput value={partial.amount} onChange={(v) => setPartial({ ...partial, amount: v })} autoFocus />
           </Field>
@@ -178,10 +178,10 @@ export function PaymentForm({ totalDue, busy, onSubmit, submitLabel = 'confirm_p
       )}
 
       {(mode === 'partial' || mode === 'due') && (
-        <section className="frost p-4">
+        <section className="frost rise p-4">
           <div className="mb-3 flex items-baseline justify-between rounded-2xl bg-due-tint px-3 py-2 text-due-ink">
             <span className="font-semibold"><L k="remaining_due" /></span>
-            <span className="money text-[26px] font-extrabold"><Money value={fromPaisa(Math.max(calc.remaining, 0))} /></span>
+            <span className="money text-[26px] font-bold"><Money value={fromPaisa(Math.max(calc.remaining, 0))} /></span>
           </div>
           <Field label="due_reason" error={touched && !reasonValid ? 'err_DUE_REASON_REQUIRED' : null}>
             <div className="mb-2 flex flex-wrap gap-2">
@@ -217,7 +217,7 @@ export function CollectDueSheet({ open, onClose, outstanding, busy, onSubmit }: 
   return (
     <Sheet open={open} onClose={onClose} title="collect">
       <div className="mb-3 flex items-baseline justify-between rounded-2xl bg-due-tint px-3 py-2 text-due-ink">
-        <span className="font-semibold"><L k="outstanding" /></span><Money value={outstanding} className="text-[24px] font-extrabold" />
+        <span className="font-semibold"><L k="outstanding" /></span><Money value={outstanding} className="text-[24px] font-bold" />
       </div>
       <Field label="amount" error={amount && !valid ? 'err_PAYMENT_EXCEEDS_DUE' : null}><MoneyInput value={amount} onChange={setAmount} /></Field>
       <MethodPicker value={line.method} onChange={(m) => setLine({ ...line, method: m })} />

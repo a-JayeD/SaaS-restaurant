@@ -73,11 +73,11 @@ test('2 · owner logs in, must change password, sets up staff, table and menu', 
   await expect(page.getByText('01').first()).toBeVisible();
 
   await page.goto('/owner/menu');
-  await page.getByRole('button', { name: /ক্যাটাগরি/ }).first().click();
+  await page.getByRole('button', { name: /নতুন ক্যাটাগরি/ }).first().click();
   await page.locator('dialog[open] input').first().fill('পানীয়');
   await page.locator('dialog[open]').getByRole('button', { name: /সংরক্ষণ/ }).click();
   await page.getByText('পানীয়').first().click();
-  await page.getByRole('button', { name: /খাবার/ }).last().click();
+  await page.getByRole('button', { name: /নিজে লিখুন/ }).first().click();
   await page.getByLabel(/খাবারের নাম \(বাংলা\)/).fill('পানির বোতল');
   await page.getByLabel(/খাবারের নাম \(English\)/).fill('Water Bottle');
   await page.locator('input[inputmode=decimal]').fill('20');

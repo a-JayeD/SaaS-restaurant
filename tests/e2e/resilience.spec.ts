@@ -35,7 +35,7 @@ test.describe('no false success', () => {
     await context.setOffline(true);
     await expect(page.getByText('ইন্টারনেট নেই — দেখছেন শেষ তথ্য')).toBeVisible();
     await page.getByRole('button', { name: /অর্ডার নিশ্চিত/ }).click();
-    await expect(page.getByText('ইন্টারনেট নেই', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText('ইন্টারনেট নেই', { exact: true }).locator('visible=true').first()).toBeVisible();
     await expect(page).toHaveURL(/\/order\/review$/);
     await expect(page.getByText(/রান্নাঘরে পাঠানো হয়েছে/)).toHaveCount(0);
     expect(calls).toHaveLength(0);

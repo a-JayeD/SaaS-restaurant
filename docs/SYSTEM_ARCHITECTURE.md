@@ -150,8 +150,8 @@ Rules:
 | Service | File | Responsibility |
 |---|---|---|
 | i18n | `i18n/` | `t(key)` returns `{bn, en}`. The `<Label k="…"/>` component renders according to the mode (`bn`, `en`, `bn_en`). Formatting of money, dates and numerals |
-| Theme | `styles/tokens.css` + `lib/device.ts` | Light/dark, Lite mode detection, reduced motion/transparency |
-| Audio | `lib/audio.ts` | Earcons (preloaded), `speechSynthesis` with `bn-BD`/`bn-IN` voice detection, user toggle |
+| Theme | `styles/app.css` + `lib/nav.ts`, `lib/motion.ts` | One light theme (D-65), screen transitions and list motion (D-71) |
+| Food library | `src/data/food-library.ts`, `public/food/` | 78 ready dishes (D-69), photos resolved by `lib/image-url.ts` |
 | Device | `lib/device.ts` | Wake Lock (kitchen), vibration, install prompt, online/offline state |
 | Errors | `lib/errors.ts` | Maps RPC error codes → bilingual messages and suggested actions |
 | Time | `lib/time.ts` | Restaurant time zone formatting, business-date calculation (mirrors the SQL) |
@@ -309,12 +309,11 @@ Verify current figures at supabase.com/pricing and cloudflare.com/plans before l
 | Risk | Likelihood | Impact | Mitigation |
 |---|---|---|---|
 | RLS mistake leaks tenant data | Medium | Severe | Helper-function pattern, pgTAP cross-tenant tests for every table, no direct writes to financial tables |
-| Glass UI janky on low-end phones | High | Medium | D-20 Lite mode, performance budget tests on a real 2 GB device |
+| Glass UI janky on low-end phones | High | Medium | Blur on bars and short moments only, performance budget tests on a real 2 GB device |
 | Realtime drops in background (Android) | High | Medium | Refetch on focus/reconnect, Web Push in phase 8, ready banner polling fallback every 20 s while visible |
 | Double charges from retries | Medium | Severe | Idempotency keys + row locks + unique constraints |
 | Free-tier pause or data loss | Medium | Severe | Nightly encrypted backups, weekly manual copy, early Pro upgrade |
 | Synthetic email domain changed by mistake | Low | Severe (all logins break) | Documented as immutable. Startup assertion compares the frontend and Edge values |
-| Bangla speech voice missing on device | High | Low | Audio optional. Earcons always available |
 
 ## 10a. Implementation notes (Prompt 2)
 
@@ -434,7 +433,7 @@ restaurant-os/
 │   │   ├── time.ts
 │   │   ├── images.ts                      # crop 4:3, resize 320/960, WebP, sha8
 │   │   ├── audio.ts
-│   │   ├── device.ts                      # lite mode, wake lock, vibrate, install prompt, online state
+│   │   ├── device.ts                      # wake lock, vibrate, install prompt, online state
 │   │   └── qr.ts
 │   ├── i18n/
 │   │   ├── messages/                      # common.ts, auth.ts, admin.ts, owner.ts, waiter.ts, kitchen.ts, menu.ts, errors.ts

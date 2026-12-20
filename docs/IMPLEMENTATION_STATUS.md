@@ -43,7 +43,7 @@ is a browser run against a live backend (realtime delivery, real Auth sessions, 
 | 15 | Audited bill adjustment | Verified (server) | `40_billing_payments` › *water-bottle scenario (2 → 1)*; `30_ordering_kitchen` › *served corrections need a single-use owner-PIN grant…* |
 | 16 | Owner sees correct sales and payment statistics | Verified (server) | `50_reports_admin` › *daily summary reconciles exactly with stored bills and payments* |
 | 17 | Employee attribution is correct | Verified (server) | `50_reports_admin` › *collections are attributed to the collector, separately from order creators* |
-| 18 | Direct owner sales recorded separately | Verified (server) | `50_reports_admin` › *direct sales are bills with source=direct, attributed to the owner* |
+| 18 | Direct owner sales recorded separately | Screen removed (D-68) · server still tested | `50_reports_admin` › *direct sales are bills with source=direct, attributed to the owner* |
 | 19 | Table closure works correctly | Verified (server) | `40_billing_payments` › *close guards: unbilled → open bill → kitchen; documented dues may remain; next guest gets a new session* |
 | 20 | Restaurant data is isolated | Verified (server) | `10_tenancy_auth` › tenant isolation block (19 tables, writes, RPCs, storage paths, admin has no financial access) |
 | 21 | Auth and RLS prevent unauthorized access | Verified (server) | `00_schema` (RLS on every table, no anon grants, no financial write grants, service-role-only functions), deactivation/revoked-session/suspension tests |
@@ -55,9 +55,9 @@ is a browser run against a live backend (realtime delivery, real Auth sessions, 
 |---|---|---|
 | A · Authentication | Done | One login (phone + password), synthetic identifier (D-01), routing per role, workspace picker, blocked screen, forced password change, session liveness in RLS, backoff, logout |
 | B · Admin dashboard | Done | Overview, list/search/filter, create (atomic, link-existing, compensation), edit, suspend/archive/restore with reason, owners (reset password, change phone, add owner, deactivate account), fee ledger (generate, record, waive), platform settings, activity |
-| C · Owner dashboard | Done | Home KPIs (clickable), alerts, setup checklist, activity; employees (add/edit/photo/phone/role/reset/deactivate); menu (categories, items, images, bilingual, availability, order, archive/restore); 5 templates + live preview; tables (add/rename/reorder/disable, live overview, session view, close forgotten table); direct sales; dues; counter settlement; corrections; settings, PIN & policy, presets, branding; data export |
+| C · Owner dashboard | Done | Home KPIs (clickable), alerts, setup checklist, activity; employees (add/edit/photo/phone/role/reset/deactivate); food library of 78 dishes; menu (categories, items, images, bilingual, availability, order, archive/restore); 5 templates + live preview; tables (add/rename/reorder/disable, live overview, session view, close forgotten table); dues; counter settlement; corrections; settings, PIN & policy, presets, branding; data export |
 | D · Waiter | Done | Table grid (colour + icon + text), ready banner, menu picker with search/categories/images/customization/notes, persisted cart, review & confirm (idempotent), success screen, session screen, adjust order, make bill with adjustments + PIN, bill, payment (full/partial/due/split/change/TrxID), receipt, table empty with guard shortcuts, ready queue, active orders |
-| E · Kitchen | Done | Phone tabs / tablet columns, tickets with customizations and notes, changed/cancelled/late indicators, optimistic transitions, 15-s undo, chime + optional Bangla voice, wake lock |
+| E · Kitchen | Done | Phone tabs / tablet columns, tickets with customizations and notes, changed/cancelled/late indicators, optimistic transitions, 15-s undo, pulse + vibration, wake lock |
 | F · Reports | Done | Summary, by collector (owner direct sales split out), by order creator, bills (status/source/waiter/table filters, keyset pagination, CSV), payments drill-down, bill details with adjustment history and timeline, corrections, dues |
 | G · Public menu | Done | `/m/<code>` (+ `/menu/<code>` alias), 5 templates, language toggle, item sheet, lazy WebP images, SWR cache, unavailable page, preview ribbon |
 | QR | Done | Client-side QR from the stable URL, colour styles/regenerate, PNG, A6 card PNG, print, copy/share |
@@ -75,9 +75,9 @@ is a browser run against a live backend (realtime delivery, real Auth sessions, 
 2. **Realtime delivery** (Supabase Realtime websocket) is untested; correctness does not depend on it (polling + refetch).
 3. **Storage uploads** (menu images, logos, avatars) were not exercised end-to-end; the storage RLS policies are tested.
 4. **Web Push** (FR-NOT-03, S priority, phase 8): service-worker push handler exists; subscription UI and `push-dispatch` function are not implemented.
-5. **First-use coach marks** (FR-UX-06, S) and per-screen "Listen" help are not implemented (spoken confirmations and earcons are).
+5. **First-use coach marks** (FR-UX-06, S) are not implemented.
 6. **Platform-admin MFA (aal2)** is not enforced yet (phase 2 in the security model).
-7. **Physical-device performance** (2 GB Android, Lite mode fps) and an axe/TalkBack audit have not been done.
+7. **Physical-device performance** (2 GB Android, smoothness of the new motion) and an axe/TalkBack audit have not been done.
 8. Admin activity labels show the audit action code (e.g. `restaurant status change`) rather than translated text.
 9. Backup/restore: restore logic verified (`90_backup_restore`); the `pg_dump`/`psql` commands were not executed on the
    development machine — the first restore drill must confirm them.
@@ -90,7 +90,7 @@ is a browser run against a live backend (realtime delivery, real Auth sessions, 
 | `delete from auth.sessions` privileges | Session revocation and the RLS session check use `auth.sessions` from `SECURITY DEFINER` functions owned by `postgres` | Verified on PostgreSQL 17 locally; confirm on the hosted project (password reset → old device loses access) |
 | PostgREST/Supabase version differences | Local tests used PostgreSQL 17.12 and the shim; hosted Supabase may differ slightly | Run `npm run test:db` with `TEST_DATABASE_URL` against a throw-away staging database |
 | Free-tier limits | DB 500 MB (measured ≈ 14 KB per order cycle), realtime messages, **project pausing after 1 week of inactivity**, **no backups** | Nightly encrypted backup workflow, weekly manual copy, Pro for commercial use (FREE_HOSTING_LIMITATIONS.md) |
-| Bundle headroom | Staff initial JS 188.0 / 200 KB | Keep new screens lazy; budget check fails CI when exceeded |
+| Bundle headroom | Staff initial JS 187 / 200 KB | Keep new screens lazy; budget check fails CI when exceeded |
 
 ## 6. Prompt 3 changes (summary)
 
@@ -100,3 +100,12 @@ previews; trimmed precache; one-time admin bootstrap function (migration 0020); 
 manual-only production migrations; backup workflow + tested restore procedure; CI e2e job and browser suites in CI;
 `.env.example`, `.env.bootstrap.example`, `.node-version`, `.gitleaks.toml`, `supabase/verify_deployment.sql`,
 `npm run test:all`. Decisions D-61…D-64. Full list with severities: FINAL_AUDIT_REPORT.md §4.
+
+## 7. December 2026 redesign (summary)
+
+New light design and motion; "Add food" no longer hidden under the bottom menu; food library (78 dishes); five redrawn
+menu themes; "More" replaced by Settings; language choice in the header; sound, voice, Lite mode, dark theme, numerals
+and the owner's direct-sale screen removed. No database change. Decisions D-65…D-71.
+Checked 2026-12-20: lint, typecheck, unit 32, database 127, smoke 16, layout 32 (4 screen sizes, including "no button is
+hidden under the bottom menu"), offline/PWA 9. The browser suites use simulated data; `full-flow.spec.ts` (real backend)
+was adjusted but not run.

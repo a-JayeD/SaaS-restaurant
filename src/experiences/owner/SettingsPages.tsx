@@ -1,8 +1,9 @@
 // S-OWN-26…29: restaurant settings, approval PIN & policy, customization presets, branding; data export.
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowDown, ArrowUp, Camera, DownloadSimple, Palette, Plus, ShieldCheck, SlidersHorizontal, Trash, Info } from '@phosphor-icons/react';
+import { ArrowsDownUp, Camera, DownloadSimple, Info, Palette, Plus, ShieldCheck, SlidersHorizontal, Trash } from '@phosphor-icons/react';
+import { useNav } from '@/lib/nav';
+import { useListMotion } from '@/lib/motion';
 import { L, useI18n } from '@/i18n/i18n';
 import { useRestaurant } from '@/app/session';
 import { qk, useRestaurantRow, useSettings } from '@/modules/api';
@@ -14,11 +15,11 @@ import { publicImageUrl, removePublic, uploadPublic } from '@/lib/storage';
 import { downloadBlob } from '@/lib/qr';
 import { addDays } from '@/lib/time';
 import {
-  BottomActionBar, Button, Card, Field, ListRow, LoadingList, Page, PinPad, SectionTitle, Segmented, Spinner, Switch, TextInput, TopBar, ErrorState,
+  BottomActionBar, Button, Card, Field, IconButton, IconTile, ListRow, LoadingList, MoveButtons, Page, PinPad, SectionTitle, Segmented, Spinner, Switch, TextInput, TopBar, ErrorState,
 } from '@/components/ui';
 import { toast } from '@/components/toast';
 import type { Customization, Settings } from '@/types/domain';
-import { PreferencesCard } from '@/experiences/shared/MorePage';
+import { AccountCard } from '@/experiences/shared/AccountPage';
 
 function useSaveSettings() {
   const r = useRestaurant();
@@ -43,21 +44,21 @@ function useSaveSettings() {
   return { save, busy };
 }
 
+const EDITABLE = ['default_ui_language', 'business_day_start_hour', 'vat_percent', 'service_charge_percent', 'kitchen_late_minutes', 'show_unavailable_on_public_menu', 'receipt_footer_bn', 'receipt_footer_en'] as const satisfies ReadonlyArray<keyof Settings>;
+
 export function SettingsPage() {
   const r = useRestaurant();
-  const navigate = useNavigate();
+  const navigate = useNav();
   const { data, isLoading, error, refetch } = useSettings(r.id);
   const row = useRestaurantRow(r.id);
   const { save, busy } = useSaveSettings();
   const [f, setF] = useState<Partial<Settings>>({});
   const [exporting, setExporting] = useState(false);
   useEffect(() => {
-    if (data) setF({
-      default_ui_language: data.default_ui_language, numeral_style: data.numeral_style, business_day_start_hour: data.business_day_start_hour,
-      vat_percent: data.vat_percent, service_charge_percent: data.service_charge_percent, kitchen_late_minutes: data.kitchen_late_minutes,
-      show_unavailable_on_public_menu: data.show_unavailable_on_public_menu, receipt_footer_bn: data.receipt_footer_bn, receipt_footer_en: data.receipt_footer_en,
-    });
+    if (data) setF(Object.fromEntries(EDITABLE.map((k) => [k, data[k]])));
   }, [data]);
+  // The Save bar only appears once something really changed, so nothing sits on top of the page (or the menu) otherwise.
+  const dirty = !!data && EDITABLE.some((k) => k in f && String(f[k] ?? '') !== String(data[k] ?? ''));
   const num = (v: unknown) => Number(v ?? 0);
   const valid = num(f.vat_percent) >= 0 && num(f.vat_percent) <= 30 && num(f.service_charge_percent) >= 0 && num(f.service_charge_percent) <= 30
     && num(f.business_day_start_hour) >= 0 && num(f.business_day_start_hour) <= 23 && num(f.kitchen_late_minutes) >= 5 && num(f.kitchen_late_minutes) <= 120;
@@ -76,27 +77,26 @@ export function SettingsPage() {
   return (
     <>
       <TopBar title="settings_title" />
-      <Page>
+      <Page className="stagger">
+        <AccountCard />
+        <SectionTitle k="set_restaurant" />
         <Card className="mb-4 py-1">
-          <ListRow leading={<ShieldCheck size={24} className="text-brand" aria-hidden />} title={<L k="approval_pin" inline />} onClick={() => navigate('/owner/settings/pin')} />
-          <ListRow leading={<SlidersHorizontal size={24} className="text-brand" aria-hidden />} title={<L k="presets" inline />} onClick={() => navigate('/owner/settings/presets')} />
-          <ListRow leading={<Palette size={24} className="text-brand" aria-hidden />} title={<L k="branding" inline />} onClick={() => navigate('/owner/settings/branding')} />
+          <ListRow leading={<IconTile icon={SlidersHorizontal} tone="food" />} title={<L k="presets" />} onClick={() => navigate('/owner/settings/presets')} />
+          <ListRow leading={<IconTile icon={Palette} tone="due" />} title={<L k="branding" />} onClick={() => navigate('/owner/settings/branding')} />
+          <ListRow leading={<IconTile icon={ShieldCheck} tone="brand" />} title={<L k="approval_pin" />} onClick={() => navigate('/owner/settings/pin')} />
         </Card>
         {isLoading ? <LoadingList /> : error ? <ErrorState error={error} onRetry={refetch} /> : (
           <Card>
             <p className="field-label"><L k="default_language" inline /></p>
             <Segmented value={(f.default_ui_language ?? 'bn_en') as 'bn' | 'en' | 'bn_en'} onChange={(v) => setF({ ...f, default_ui_language: v })}
               options={[{ value: 'bn', label: 'lang_bn' }, { value: 'bn_en', label: 'lang_bn_en' }, { value: 'en', label: 'lang_en' }]} />
-            <p className="field-label mt-4"><L k="numerals" inline /></p>
-            <Segmented value={(f.numeral_style ?? 'latin') as 'latin' | 'bangla'} onChange={(v) => setF({ ...f, numeral_style: v })}
-              options={[{ value: 'latin', label: 'numerals_latin' }, { value: 'bangla', label: 'numerals_bangla' }]} />
             <div className="mt-4 grid grid-cols-2 gap-3">
               <Field label="business_day_start" hint="business_day_hint"><TextInput type="number" inputMode="numeric" min={0} max={23} value={String(f.business_day_start_hour ?? 4)} onChange={(e) => setF({ ...f, business_day_start_hour: Number(e.target.value) })} /></Field>
               <Field label="kitchen_late"><TextInput type="number" inputMode="numeric" min={5} max={120} value={String(f.kitchen_late_minutes ?? 15)} onChange={(e) => setF({ ...f, kitchen_late_minutes: Number(e.target.value) })} /></Field>
               <Field label="vat_percent" hint="zero_hidden"><TextInput type="number" inputMode="decimal" min={0} max={30} step="0.01" value={String(f.vat_percent ?? 0)} onChange={(e) => setF({ ...f, vat_percent: e.target.value })} /></Field>
               <Field label="service_charge_percent" hint="zero_hidden"><TextInput type="number" inputMode="decimal" min={0} max={30} step="0.01" value={String(f.service_charge_percent ?? 0)} onChange={(e) => setF({ ...f, service_charge_percent: e.target.value })} /></Field>
             </div>
-            <Switch label="show_unavailable_public" checked={!!f.show_unavailable_on_public_menu} onChange={(v) => setF({ ...f, show_unavailable_on_public_menu: v })} />
+            <div className="mb-4"><Switch label="show_unavailable_public" checked={!!f.show_unavailable_on_public_menu} onChange={(v) => setF({ ...f, show_unavailable_on_public_menu: v })} /></div>
             <Field label="receipt_footer_bn" optional><TextInput lang="bn" maxLength={200} value={f.receipt_footer_bn ?? ''} onChange={(e) => setF({ ...f, receipt_footer_bn: e.target.value || null })} /></Field>
             <Field label="receipt_footer_en" optional><TextInput lang="en" maxLength={200} value={f.receipt_footer_en ?? ''} onChange={(e) => setF({ ...f, receipt_footer_en: e.target.value || null })} /></Field>
           </Card>
@@ -105,7 +105,7 @@ export function SettingsPage() {
           <Card className="mt-4">
             <p className="font-bold">{row.data.name}</p>
             <p className="text-[14px] text-ink-2">{row.data.address} · {row.data.contact_phone}</p>
-            <p className="mt-2 flex items-center gap-2 text-[13px] text-ink-2"><Info size={16} aria-hidden /><L k="legal_info_admin" inline /></p>
+            <p className="mt-2 flex items-center gap-2 text-[14px] text-ink-2"><Info size={16} aria-hidden /><L k="legal_info_admin" inline /></p>
           </Card>
         )}
         <SectionTitle k="data_export" />
@@ -116,10 +116,8 @@ export function SettingsPage() {
             <Button variant="neutral" icon={DownloadSimple} label="export_data" loading={exporting} onClick={() => void exportData(null)} />
           </div>
         </Card>
-        <SectionTitle k="prefs_title" />
-        <PreferencesCard />
       </Page>
-      <BottomActionBar><Button size="lg" block label="save" loading={busy} disabled={!valid || !data} onClick={() => void save(f)} /></BottomActionBar>
+      {dirty && <BottomActionBar><Button size="lg" block label="save" loading={busy} disabled={!valid} onClick={() => void save(f)} /></BottomActionBar>}
     </>
   );
 }
@@ -167,10 +165,10 @@ export function PinPage() {
       <TopBar back="/owner/settings" title="approval_pin" />
       <Page>
         <Card className="mb-4 flex items-center gap-3">
-          <ShieldCheck size={36} weight="fill" className={status.data?.is_set ? 'text-ok' : 'text-warn'} aria-hidden />
+          <IconTile icon={ShieldCheck} tone={status.data?.is_set ? 'ok' : 'warn'} size={52} />
           <div>
             <p className="font-bold"><L k={status.data?.is_set ? 'pin_status_set' : 'pin_status_unset'} /></p>
-            {status.data?.set_at && <p className="text-[13px] text-ink-2">{dateTime(status.data.set_at)}</p>}
+            {status.data?.set_at && <p className="text-[14px] text-ink-2">{dateTime(status.data.set_at)}</p>}
           </div>
         </Card>
         {step === 'idle' ? (
@@ -197,6 +195,8 @@ export function PresetsPage() {
   const { save, busy } = useSaveSettings();
   const { s } = useI18n();
   const [list, setList] = useState<Customization[]>([]);
+  const [arrange, setArrange] = useState(false);
+  const listRef = useListMotion<HTMLDivElement>();
   useEffect(() => {
     if (data) setList(data.customization_presets);
   }, [data]);
@@ -215,22 +215,23 @@ export function PresetsPage() {
       <TopBar back="/owner/settings" title="presets" />
       <Page>
         {isLoading ? <LoadingList /> : (
-          <div className="flex flex-col gap-2">
+          <div ref={listRef} className="flex flex-col gap-2">
+            <p className="mb-1 text-ink-2"><L k="presets_hint" /></p>
             {list.map((p, i) => (
-              <Card key={p.key} className="flex items-center gap-2">
+              <div key={p.key} data-key={p.key} className="frost rise flex items-center gap-2 p-2.5">
                 <div className="grid flex-1 grid-cols-2 gap-2">
-                  <TextInput lang="bn" value={p.bn} maxLength={30} onChange={(e) => update(i, { bn: e.target.value })} aria-label={s('lang_bn')} />
-                  <TextInput lang="en" value={p.en} maxLength={30} onChange={(e) => update(i, { en: e.target.value })} aria-label={s('lang_en')} />
+                  <TextInput lang="bn" className="px-3" value={p.bn} maxLength={30} placeholder="বাংলা" onChange={(e) => update(i, { bn: e.target.value })} aria-label={s('lang_bn')} />
+                  <TextInput lang="en" className="px-3" value={p.en} maxLength={30} placeholder="English" onChange={(e) => update(i, { en: e.target.value })} aria-label={s('lang_en')} />
                 </div>
-                <div className="flex flex-col gap-1">
-                  <Button variant="neutral" className="h-10 w-10 min-h-10 p-0" icon={ArrowUp} aria-label={s('move_up')} disabled={i === 0} onClick={() => move(i, -1)} />
-                  <Button variant="neutral" className="h-10 w-10 min-h-10 p-0" icon={ArrowDown} aria-label={s('move_down')} disabled={i === list.length - 1} onClick={() => move(i, 1)} />
-                </div>
-                <Button variant="danger" className="h-12 w-12 p-0" icon={Trash} aria-label={s('remove')} onClick={() => setList((l) => l.filter((_, j) => j !== i))} />
-              </Card>
+                {arrange ? <MoveButtons first={i === 0} last={i === list.length - 1} onMove={(d) => move(i, d)} />
+                  : <IconButton variant="danger" icon={Trash} label="remove" onClick={() => setList((l) => l.filter((_, j) => j !== i))} />}
+              </div>
             ))}
-            <Button variant="ghost" icon={Plus} label="preset_add" disabled={list.length >= 30}
-              onClick={() => setList((l) => [...l, { key: `c_${Date.now().toString(36)}`, bn: '', en: '' }])} />
+            <div className="mt-1 flex flex-wrap gap-2">
+              <Button variant="soft" icon={Plus} label="preset_add" disabled={list.length >= 30}
+                onClick={() => setList((l) => [...l, { key: `c_${Date.now().toString(36)}`, bn: '', en: '' }])} />
+              {list.length > 1 && <Button variant="neutral" icon={ArrowsDownUp} label={arrange ? 'done' : 'arrange'} onClick={() => setArrange(!arrange)} />}
+            </div>
           </div>
         )}
       </Page>

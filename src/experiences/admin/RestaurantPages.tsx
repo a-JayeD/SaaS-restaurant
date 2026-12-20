@@ -1,9 +1,10 @@
 // S-ADM-03…07: create restaurant (Edge Function, atomic, link-existing safe), restaurant detail with tabs:
 // info/edit, owners (reset password, add owner, change phone, deactivate), fees, status, activity.
 import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { useParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowCounterClockwise, Archive, CopySimple, Key, LinkSimple, Pause, PencilSimple, Plus, Prohibit, Storefront, UserPlus, CheckCircle } from '@phosphor-icons/react';
+import { useNav } from '@/lib/nav';
 import { L, useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';
 import { callFunction, rpc } from '@/lib/rpc';
@@ -31,14 +32,14 @@ function CopyRow({ label, value }: { label: MessageKey; value: string }) {
   const { s } = useI18n();
   return (
     <div className="flex items-center justify-between gap-2 rounded-2xl bg-surface-2 p-3">
-      <div className="min-w-0"><div className="text-[13px] text-ink-2"><L k={label} inline /></div><div className="select-all break-all text-[18px] font-bold">{value}</div></div>
+      <div className="min-w-0"><div className="text-[14px] text-ink-2"><L k={label} inline /></div><div className="select-all break-all text-[18px] font-bold">{value}</div></div>
       <Button variant="neutral" icon={CopySimple} aria-label={s('copy')} onClick={async () => { await navigator.clipboard.writeText(value); toast.success('copied'); }} />
     </div>
   );
 }
 
 export function RestaurantCreate() {
-  const navigate = useNavigate();
+  const navigate = useNav();
   const qc = useQueryClient();
   const defaults = useQuery({
     queryKey: ['admin', 'system-settings'],
@@ -135,7 +136,7 @@ const STATUS_REASONS: MessageKey[] = ['adm_reason_fee', 'adm_reason_owner_reques
 export function RestaurantDetail() {
   const { id = '' } = useParams();
   const qc = useQueryClient();
-  const { digits, date, dateTime } = useI18n();
+  const { date, dateTime } = useI18n();
   const [tab, setTab] = useState<'info' | 'owners' | 'fees' | 'status' | 'activity'>('info');
   const q = useQuery({ queryKey: ['admin', 'restaurant', id], queryFn: () => rpc<StatusData>('admin_restaurant_status', { p_restaurant_id: id }) });
   const [edit, setEdit] = useState(false);
@@ -204,10 +205,10 @@ export function RestaurantDetail() {
               <Button className="mt-3" variant="neutral" icon={PencilSimple} label="edit" onClick={openEdit} />
             </Card>
             <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
-              <Card><div className="text-[13px] text-ink-2"><L k="adm_staff_count" inline /></div><div className="text-[22px] font-bold">{digits(String(d.staff.owners + d.staff.waiters + d.staff.chefs))}</div><div className="text-[12px] text-ink-2">{d.staff.owners} / {d.staff.waiters} / {d.staff.chefs}</div></Card>
-              <Card><div className="text-[13px] text-ink-2"><L k="adm_tables_count" inline /></div><div className="text-[22px] font-bold">{digits(String(d.tables))}</div></Card>
-              <Card><div className="text-[13px] text-ink-2"><L k="adm_items_count" inline /></div><div className="text-[22px] font-bold">{digits(String(d.menu_items))}</div></Card>
-              <Card><div className="text-[13px] text-ink-2"><L k="adm_open_sessions" inline /></div><div className="text-[22px] font-bold">{digits(String(d.open_sessions))}</div></Card>
+              <Card><div className="text-[14px] text-ink-2"><L k="adm_staff_count" inline /></div><div className="text-[22px] font-bold">{d.staff.owners + d.staff.waiters + d.staff.chefs}</div><div className="text-[12px] text-ink-2">{d.staff.owners} / {d.staff.waiters} / {d.staff.chefs}</div></Card>
+              <Card><div className="text-[14px] text-ink-2"><L k="adm_tables_count" inline /></div><div className="text-[22px] font-bold">{d.tables}</div></Card>
+              <Card><div className="text-[14px] text-ink-2"><L k="adm_items_count" inline /></div><div className="text-[22px] font-bold">{d.menu_items}</div></Card>
+              <Card><div className="text-[14px] text-ink-2"><L k="adm_open_sessions" inline /></div><div className="text-[22px] font-bold">{d.open_sessions}</div></Card>
             </div>
             <p className="mt-3 text-[14px] text-ink-2"><L k="adm_last_activity" inline />: {d.last_activity_at ? dateTime(d.last_activity_at) : '—'}</p>
           </>
@@ -219,7 +220,7 @@ export function RestaurantDetail() {
                 <div key={o.membership_id} className="border-b border-line py-3 last:border-0">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div><p className="font-bold">{o.full_name}</p><p className="text-ink-2">{displayPhone(o.phone)}</p>
-                      <p className="text-[13px] text-ink-2"><L k="adm_last_activity" inline />: {o.last_seen_at ? dateTime(o.last_seen_at) : '—'}</p></div>
+                      <p className="text-[14px] text-ink-2"><L k="adm_last_activity" inline />: {o.last_seen_at ? dateTime(o.last_seen_at) : '—'}</p></div>
                     <div className="flex gap-1">
                       {o.membership_status !== 'active' && <span className="badge bg-mute-tint text-mute-ink"><L k="inactive" inline /></span>}
                       {!o.profile_active && <span className="badge bg-bad-tint text-bad-ink"><L k="adm_deactivate_account" inline /></span>}
@@ -241,14 +242,15 @@ export function RestaurantDetail() {
             {d.fees.length ? d.fees.map((f) => (
               <ListRow key={f.id} title={date(f.period_month)}
                 subtitle={<><Money value={f.amount_paid} /> / <Money value={f.amount_due} />{f.paid_on ? ` · ${date(f.paid_on)}` : ''}{f.method ? <> · <MethodLabel method={f.method as never} /></> : null}{f.note ? ` · ${f.note}` : ''}</>}
-                right={<span className="flex items-center gap-2"><FeeBadge status={f.status} />{(f.status === 'unpaid' || f.status === 'partially_paid') && <Button variant="neutral" className="min-h-11 px-3" label="adm_record_payment" inline onClick={() => setPaying(f)} />}</span>} />
+                right={<FeeBadge status={f.status} />} stack
+                action={(f.status === 'unpaid' || f.status === 'partially_paid') && <Button variant="soft" className="justify-center px-3" label="adm_record_payment" onClick={() => setPaying(f)} />} />
             )) : <p className="py-3 text-ink-2"><L k="empty_list" inline /></p>}
           </Card>
         )}
         {tab === 'status' && (
           <Card>
             <div className="mb-3 flex items-center gap-2"><RestaurantStatusBadge status={r.status} />{r.status_reason && <span className="text-ink-2">{r.status_reason}</span>}</div>
-            {r.status_changed_at && <p className="mb-3 text-[13px] text-ink-2">{dateTime(r.status_changed_at)}</p>}
+            {r.status_changed_at && <p className="mb-3 text-[14px] text-ink-2">{dateTime(r.status_changed_at)}</p>}
             <div className="flex flex-col gap-2">
               {r.status !== 'active' && <Button size="lg" variant="success" icon={ArrowCounterClockwise} label="adm_restore" onClick={() => setStatusAction('active')} />}
               {r.status !== 'suspended' && <Button size="lg" variant="danger" icon={Pause} label="adm_suspend" onClick={() => setStatusAction('suspended')} />}

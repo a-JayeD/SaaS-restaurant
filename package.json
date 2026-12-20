@@ -19,11 +19,16 @@
     "test:all": "node scripts/test-all.mjs",
     "local:stack": "tsx scripts/local-stack/start.ts",
     "check:identifier-domain": "tsx scripts/check-identifier-domain.ts",
+    "menu:previews": "node scripts/menu-previews.mjs",
     "bootstrap:admin": "tsx scripts/bootstrap-platform-admin.ts",
     "deploy:web": "npm run build && npx -y wrangler@4 pages deploy dist --project-name restaurant-os-bd --branch master"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@fontsource-variable/baloo-da-2": "^5.3.1",
+    "@fontsource/galada": "^5.3.1",
+    "@fontsource/marcellus": "^5.3.1",
+    "@fontsource/tiro-bangla": "^5.3.1",
     "@playwright/test": "^1.65.1",
     "@resvg/resvg-js": "^2.6.2",
     "@tailwindcss/vite": "^4.3.5",
@@ -58,11 +63,8 @@
     "esbuild@0.28.2": true
   },
   "dependencies": {
-    "@fontsource-variable/inter": "^5.3.0",
-    "@fontsource-variable/noto-sans-bengali": "^5.3.0",
+    "@fontsource-variable/anek-bangla": "^5.3.1",
     "@fontsource-variable/playfair-display": "^5.3.0",
-    "@fontsource/cormorant-garamond": "^5.3.0",
-    "@fontsource/noto-serif-bengali": "^5.3.0",
     "@phosphor-icons/react": "^2.1.10",
     "@supabase/supabase-js": "^2.119.2",
     "@tanstack/react-query": "^5.108.4",

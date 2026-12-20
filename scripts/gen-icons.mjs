@@ -9,13 +9,13 @@ const mark = (pad) => `
     <rect x="128" y="300" width="256" height="26" rx="13" fill="#ffffff"/>
     <circle cx="256" cy="180" r="14" fill="#ffffff"/>
     <rect x="236" y="186" width="40" height="18" rx="6" fill="#ffffff"/>
-    <path d="M160 360 h192" stroke="#F59E0B" stroke-width="18" stroke-linecap="round"/>
+    <path d="M160 360 h192" stroke="#C9F26B" stroke-width="18" stroke-linecap="round"/>
   </g>`;
 
 const icon = (size, { maskable = false, rounded = true } = {}) => `
 <svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 512 512">
   <defs>
-    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2563EB"/><stop offset="1" stop-color="#1D4ED8"/></linearGradient>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#13A366"/><stop offset="1" stop-color="#064A2F"/></linearGradient>
   </defs>
   <rect width="512" height="512" rx="${maskable || !rounded ? 0 : 112}" fill="url(#g)"/>
   ${mark(maskable ? 96 : 40)}

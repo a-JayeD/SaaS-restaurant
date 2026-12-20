@@ -9,6 +9,12 @@
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
 
+/food/*
+  Cache-Control: public, max-age=2592000
+
+/menu-previews/*
+  Cache-Control: public, max-age=86400
+
 /sw.js
   Cache-Control: no-cache
 

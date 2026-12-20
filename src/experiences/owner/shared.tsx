@@ -1,7 +1,7 @@
 // Owner-side shared pieces: date range filter, full bill detail (FR-OWN-RPT-05), CSV export.
 import { useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { CalendarBlank, DotsThreeVertical, Printer, XCircle } from '@phosphor-icons/react';
+import { CalendarBlank, Printer, XCircle } from '@phosphor-icons/react';
 import { DataName, L, useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';
 import { addDays, rangeFor, type RangeKey } from '@/lib/time';
@@ -38,7 +38,7 @@ export function DateRangeBar({ today, value, onChange }: { today: string; value:
           </Chip>
         ))}
       </div>
-      <p className="mt-1 text-[13px] text-ink-2">{value.from === value.to ? date(value.from) : `${date(value.from)} – ${date(value.to)}`}</p>
+      <p className="mt-1.5 text-[15px] font-medium text-ink-2">{value.from === value.to ? date(value.from) : `${date(value.from)} – ${date(value.to)}`}</p>
       <Sheet open={custom} onClose={() => setCustom(false)} title="custom_range">
         <label className="field-label"><L k="from" inline /></label>
         <TextInput type="date" value={from} max={today} onChange={(e) => setFrom(e.target.value)} />
@@ -72,13 +72,13 @@ const TL_KEY: Record<string, MessageKey> = {
 };
 
 function TimelineRow({ e }: { e: TimelineEvent }) {
-  const { time, s, pick, digits } = useI18n();
+  const { time, s, pick } = useI18n();
   const to = e.to ? s(`st_${e.to}` as MessageKey) : '';
-  const vars = { no: digits(String(e.order_no ?? e.bill_no ?? '')), to, amount: String(e.amount ?? ''), from: String(e.from ?? ''), item: pick(e.item_name_bn as string, e.item_name_en as string).primary };
+  const vars = { no: String(e.order_no ?? e.bill_no ?? ''), to, amount: String(e.amount ?? ''), from: String(e.from ?? ''), item: pick(e.item_name_bn as string, e.item_name_en as string).primary };
   return (
-    <li className="relative border-l-2 border-line pb-3 pl-4">
-      <span className="absolute -left-[7px] top-1.5 h-3 w-3 rounded-full bg-brand" aria-hidden />
-      <div className="text-[13px] text-ink-3">{time(e.at)}</div>
+    <li className="relative border-l-2 border-line pb-4 pl-5 last:border-transparent last:pb-0">
+      <span className="absolute -left-[7px] top-1.5 h-3 w-3 rounded-full bg-brand-bright ring-4 ring-brand-tint" aria-hidden />
+      <div className="text-[14px] text-ink-3">{time(e.at)}</div>
       <div className="font-medium">
         <L k={TL_KEY[e.type] ?? 'details'} vars={vars} inline /> {e.is_undo ? <L k="undo_mark" inline /> : null}
         {typeof e.actor_name === 'string' && <span className="text-ink-2"> <L k="by_x" vars={{ name: e.actor_name }} inline /></span>}
@@ -90,7 +90,7 @@ function TimelineRow({ e }: { e: TimelineEvent }) {
 
 /** Full bill details for the owner, including adjustments, every payment, due, void and timeline. */
 export function BillDetailView({ detail, onChanged, actions }: { detail: BillDetail; onChanged: () => void; actions?: ReactNode }) {
-  const { dateTime, digits } = useI18n();
+  const { dateTime } = useI18n();
   const qc = useQueryClient();
   const idem = useIdempotencyKey();
   const [voiding, setVoiding] = useState<string | null>(null);
@@ -119,13 +119,13 @@ export function BillDetailView({ detail, onChanged, actions }: { detail: BillDet
     <>
       <Card>
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <span className="text-[22px] font-extrabold">#{digits(String(b.bill_no))}</span>
+          <span className="text-[22px] font-bold">#{b.bill_no}</span>
           <BillStatusBadge status={b.status} />
         </div>
-        {row('table', b.source === 'direct' ? <span className="badge bg-info-tint text-info-ink"><L k="source_direct" inline /></span> : digits(b.table_label_snapshot ?? ''))}
+        {row('table', b.source === 'direct' ? <span className="badge bg-info-tint text-info-ink"><L k="source_direct" inline /></span> : b.table_label_snapshot)}
         {row('date', dateTime(b.created_at))}
         {detail.session && row('session_times', `${dateTime(detail.session.opened_at)} → ${detail.session.closed_at ? dateTime(detail.session.closed_at) : '…'}`)}
-        {detail.orders.length > 0 && row('order_no', detail.orders.map((o) => `#${digits(String(o.order_no))}`).join(', '))}
+        {detail.orders.length > 0 && row('order_no', detail.orders.map((o) => `#${o.order_no}`).join(', '))}
         {detail.orders.length > 0 && row('original_waiter', [...new Set(detail.orders.map((o) => o.created_by_name))].join(', '))}
         {detail.orders.some((o) => o.picked_up_by_name) && row('pickup_waiter', [...new Set(detail.orders.map((o) => o.picked_up_by_name).filter(Boolean))].join(', '))}
         {row('collectors', [...new Set(detail.payments.filter((p) => p.status === 'valid').map((p) => p.collected_by_name))].join(', ') || '—')}
@@ -152,7 +152,7 @@ export function BillDetailView({ detail, onChanged, actions }: { detail: BillDet
               <div className={cx('min-w-0', it.billed_quantity === 0 && 'line-through')}>
                 <DataName bn={it.item_name_bn} en={it.item_name_en} className="font-medium" />
                 <div className="text-[14px] text-ink-2">
-                  {it.order_no ? `#${digits(String(it.order_no))} · ` : ''}
+                  {it.order_no ? `#${it.order_no} · ` : ''}
                   {it.billed_quantity !== it.ordered_quantity ? <b>{it.ordered_quantity} → {it.billed_quantity}</b> : it.billed_quantity} × <Money value={it.unit_price} />
                 </div>
               </div>
@@ -189,13 +189,11 @@ export function BillDetailView({ detail, onChanged, actions }: { detail: BillDet
           <div key={p.id} className={cx('flex items-center justify-between gap-2 border-b border-line py-2 last:border-0', p.status === 'void' && 'opacity-60')}>
             <div className="min-w-0">
               <div className={cx('font-semibold', p.status === 'void' && 'line-through')}><Money value={p.amount} /> · <MethodLabel method={p.method} />{p.reference ? ` · ${p.reference}` : ''}</div>
-              <div className="text-[13px] text-ink-2">{p.collected_by_name} · {dateTime(p.collected_at)}{p.kind === 'due_collection' ? ' · ' : ''}{p.kind === 'due_collection' && <L k="sales_due_collections" inline />}</div>
+              <div className="text-[14px] text-ink-2">{p.collected_by_name} · {dateTime(p.collected_at)}{p.kind === 'due_collection' ? ' · ' : ''}{p.kind === 'due_collection' && <L k="sales_due_collections" inline />}</div>
               {p.status === 'void' && <div className="text-[13px] font-semibold text-bad"><L k="voided" inline />: {p.void_reason} · {p.voided_by_name}</div>}
             </div>
             {p.status === 'valid' && (
-              <button className="btn btn-ghost min-h-11 px-2 text-bad" onClick={() => setVoiding(p.id)}>
-                <DotsThreeVertical size={22} aria-hidden /><L k="void_payment" inline />
-              </button>
+              <Button variant="danger" icon={XCircle} label="void_payment" onClick={() => setVoiding(p.id)} />
             )}
           </div>
         ))}

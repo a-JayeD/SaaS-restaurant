@@ -31,10 +31,12 @@ flowchart TD
 
 | Role | Items (left → right) |
 |---|---|
-| Platform Admin | ড্যাশবোর্ড / Dashboard · রেস্টুরেন্ট / Restaurants · ফি / Fees · আরও / More |
-| Owner | হোম / Home · বিক্রি / Sales · টেবিল / Tables · মেনু / Menu · আরও / More |
-| Waiter | টেবিল / Tables · তৈরি / Ready (badge) · অর্ডার / Orders · আরও / More |
+| Platform Admin | ড্যাশবোর্ড / Dashboard · রেস্টুরেন্ট / Restaurants · ফি / Fees · সেটিংস / Settings |
+| Owner | হোম / Home · বিক্রি / Sales · টেবিল / Tables · মেনু / Menu · সেটিংস / Settings |
+| Waiter | টেবিল / Tables · তৈরি / Ready (badge) · অর্ডার / Orders · সেটিংস / Settings |
 | Chef | No bottom nav. Single full-screen board with a settings sheet |
+
+The header of every main screen holds the language choice (বাং · EN · both).
 
 Sub-screens in a task flow hide the bottom nav and show a `BottomActionBar` instead.
 
@@ -65,14 +67,14 @@ Sub-screens in a task flow hide the bottom nav and show a `BottomActionBar` inst
 | S-ADM-07 | Reset owner password (dialog) | — | Temporary password, revoke sessions | Confirm | Edge `admin-reset-owner-password` | — |
 | S-ADM-08 | Fees month view | `/admin/fees` | All restaurants for a month: due/paid/status | Record payment | `subscription_records` | — |
 | S-ADM-09 | Record fee payment (sheet) | — | Amount, date, method, note / waive | **সংরক্ষণ / Save** | `subscription_records` update | — |
-| S-ADM-10 | Platform settings | `/admin/settings` | Support phone, default fee, banner | **সংরক্ষণ / Save** | `system_settings` | — |
-| S-ADM-11 | More | `/admin/more` | Profile, language, switch workspace, logout | — | — | — |
+| S-ADM-10 | Settings | `/admin/settings` | Support phone, default fee, banner; account (change password, install app, log out) | **সংরক্ষণ / Save** | `system_settings` | — |
+| S-ADM-11 | ~~More~~ | `/admin/more` → `/admin/settings` | Removed (D-67) | — | — | — |
 
 ## 4. Owner
 
 | ID | Screen | Route | Purpose | Primary action | Data | Realtime |
 |---|---|---|---|---|---|---|
-| S-OWN-01 | Dashboard | `/owner` | KPI cards (sales, collected, dues, orders, occupied), bills awaiting payment, recent corrections, setup checklist, quick actions | Quick action: সরাসরি বিক্রি / Direct Sale | `rpc report_daily_summary`, open bills, corrections count | bills, payments, table_sessions, orders → throttled refetch (5 s) |
+| S-OWN-01 | Dashboard | `/owner` | KPI cards (sales, collected, dues, orders, occupied), bills awaiting payment, recent corrections, setup checklist, quick actions | — | `rpc report_daily_summary`, open bills, corrections count | bills, payments, table_sessions, orders → throttled refetch (5 s) |
 | S-OWN-02 | Sales detail | `/owner/sales?from&to&tab` | Tabs: By collector · By order creator · All bills. Method breakdown | Date filter | `rpc report_collections_by_collector`, `report_orders_by_creator`, `report_bills` | payments (today only) |
 | S-OWN-03 | Collector detail | `/owner/sales/collector/:userId` | Payments by one collector | — | `rpc report_bills(collector)` | — |
 | S-OWN-04 | Creator detail | `/owner/sales/creator/:userId` | Orders by one creator | — | `rpc report_orders_by_creator(detail)` | — |
@@ -81,8 +83,8 @@ Sub-screens in a task flow hide the bottom nav and show a `BottomActionBar` inst
 | S-OWN-07 | Settle bill | `/owner/bills/:billId/pay` | Shared settlement component (owner as collector) | **নিশ্চিত করুন / Confirm** | `rpc settle_bill` | — |
 | S-OWN-08 | Dues list | `/owner/dues` | Open dues (customer, bill, age, outstanding), filter settled/written off | Tap → due detail | `due_records` | — |
 | S-OWN-09 | Due detail | `/owner/dues/:dueId` | Due info + bill link + collections history | **টাকা গ্রহণ / Collect** · Write off (danger) | `due_records`, `payments` | — |
-| S-OWN-10 | Direct sale | `/owner/direct-sale/new` | From menu or amount only + payment | **সংরক্ষণ / Save** | `rpc record_direct_sale` | — |
-| S-OWN-11 | Receipt | `/owner/receipts/:billId` | Receipt after direct sale / collection | Print | `rpc get_bill_detail` | — |
+| S-OWN-10 | ~~Direct sale~~ | — | Removed (D-68) | — | — | — |
+| S-OWN-11 | Receipt | `/owner/receipts/:billId` | Receipt after collection | Print | `rpc get_bill_detail` | — |
 | S-OWN-12 | Tables overview | `/owner/tables` | Live table grid (read-only ops) + Manage toggle | Manage tables | `rpc get_table_overview` | table_sessions, orders |
 | S-OWN-13 | Session view | `/owner/tables/:tableId` | Orders, bills, payments of the open session. Close forgotten table | টেবিল খালি / Table empty (guarded) | session, orders, bills | orders, bills (session) |
 | S-OWN-14 | Manage tables | `/owner/tables/manage` | Add, rename, reorder, deactivate | + Table | `restaurant_tables` | — |
@@ -98,11 +100,12 @@ Sub-screens in a task flow hide the bottom nav and show a `BottomActionBar` inst
 | S-OWN-23a | Staff created (success) | — | Credentials once + Share | Share | — | — |
 | S-OWN-24 | Staff detail | `/owner/staff/:membershipId` | Edit, reset password, deactivate/reactivate | **সংরক্ষণ / Save** | memberships, Edge `staff-update-identity`, `staff-reset-password`, `rpc set_membership_status` | — |
 | S-OWN-25 | Corrections | `/owner/corrections?from&to` | Adjustments (served highlighted), voided bills/payments, write-offs | — | `rpc report_corrections` | — |
-| S-OWN-26 | Settings | `/owner/settings` | Language, numerals, business day, VAT/SC, late threshold, public menu options, receipt footer | **সংরক্ষণ / Save** | `restaurant_settings` | — |
+| S-OWN-26 | Settings | `/owner/settings` | কাস্টমাইজ অপশন, branding, PIN, business day, VAT/SC, late threshold, public menu options, receipt footer; account (change password, install app, log out). Staff, QR and corrections are tiles on Home | **সংরক্ষণ / Save** | `restaurant_settings` | — |
 | S-OWN-27 | Approval PIN | `/owner/settings/pin` | Set/change PIN. Choose policy (owner_pin / reason_only) | **সংরক্ষণ / Save** | `rpc set_approval_pin`, settings | — |
-| S-OWN-28 | Customization presets | `/owner/settings/presets` | Add/edit/reorder preset chips (bn/en) | **সংরক্ষণ / Save** | settings JSON | — |
+| S-OWN-28 | কাস্টমাইজ অপশন / Customize options | `/owner/settings/presets` | Add/edit/reorder the quick options waiters pick from (bn/en) | **সংরক্ষণ / Save** | settings JSON | — |
 | S-OWN-29 | Branding | `/owner/settings/branding` | Logo, cover, display names, tagline | **সংরক্ষণ / Save** | settings + Storage | — |
-| S-OWN-30 | More | `/owner/more` | Staff, Dues, Direct sale, QR, Corrections, Settings, Profile, Help, Switch workspace, Logout | — | — | — |
+| S-OWN-30 | ~~More~~ | `/owner/more` → `/owner/settings` | Removed (D-67) | — | — | — |
+| S-OWN-31 | Food library | `/owner/menu/library` | 78 ready dishes by group, with photo and search. Tap a dish, type the price, change the text if needed | **মেনুতে যোগ করুন / Add to menu** | `menu_items`, `menu_categories` | — |
 
 ## 5. Waiter
 
@@ -123,14 +126,14 @@ Sub-screens in a task flow hide the bottom nav and show a `BottomActionBar` inst
 | S-WTR-11 | Table empty (dialog) | — | Simple confirmation | **হ্যাঁ, খালি / Yes, empty** | `rpc close_table_session` | — |
 | S-WTR-12 | Ready orders | `/waiter/ready` | Ready cards from all tables | **✋ নিয়ে গেছি / Picked Up** | notifications + orders (ready) | notifications, orders |
 | S-WTR-13 | Active orders | `/waiter/orders` | All non-picked-up orders across tables, grouped by status | Tap → session | orders | orders |
-| S-WTR-14 | More | `/waiter/more` | Profile, language, numerals, audio, theme, Lite mode, Help/coach replay, change password, switch workspace, logout | — | — | — |
+| S-WTR-14 | Settings | `/waiter/settings` | Who is logged in, change password, install app, log out (switch workspace if there is more than one) | — | — | — |
 
 ## 6. Kitchen
 
 | ID | Screen | Route | Purpose | Primary action | Data | Realtime |
 |---|---|---|---|---|---|---|
 | S-KIT-01 | Kitchen board | `/kitchen` | Phone: tabs New / Preparing. Tablet: two columns + "waiting for pickup" strip | Per ticket: **🔥 রান্না শুরু / Start Preparing** or **✅ তৈরি / Ready** | orders (new, preparing, ready < 30 min) + items | orders, order_items, notifications (changed/cancelled) |
-| S-KIT-02 | Kitchen settings (sheet) | — | Sound on/off + test, voice on/off, theme, language, late threshold display, logout | — | profile prefs | — |
+| S-KIT-02 | Kitchen account (sheet) | — | Change password, install app, log out | — | — | — |
 
 ## 7. Shared states (apply to every screen)
 

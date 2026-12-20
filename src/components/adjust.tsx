@@ -8,7 +8,6 @@ import { rpc } from '@/lib/rpc';
 import { toAppError } from '@/lib/errors';
 import { Button, Chip, cx, Money, PinPad, QuantityStepper, Sheet, TextInput } from './ui';
 import { toast } from './toast';
-import { play } from '@/lib/audio';
 
 export const REASONS: AdjustmentReason[] = ['not_consumed', 'wrong_entry', 'customer_cancelled', 'out_of_stock', 'quality_issue', 'other'];
 export const stageOf = (s: OrderStatus): Stage => (s === 'new' ? 'before_kitchen' : s === 'preparing' ? 'in_kitchen' : 'served');
@@ -86,7 +85,6 @@ export function PinApprovalSheet({ open, restaurantId, onClose, onGranted }: { o
     try {
       const r = await rpc<{ ok: boolean; grant_id?: string; reason?: string; attempts_left?: number; locked_until?: string }>('verify_approval_pin', { p_restaurant_id: restaurantId, p_pin: pin });
       if (r.ok && r.grant_id) {
-        play('success');
         toast.success('approved');
         onGranted(r.grant_id);
         return;

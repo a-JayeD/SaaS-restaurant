@@ -8,6 +8,7 @@ import { mockApi, publicMenu } from './mocks';
 import { login } from './staff-fixtures';
 
 test.use({ serviceWorkers: 'block' });
+test.setTimeout(180_000);                              // each test walks through many screens
 
 type Audit = {
   screen: string; overflowX: number; offenders: string[]; smallTargets: string[]; bengaliFontLoaded: boolean;
@@ -20,7 +21,7 @@ async function audit(page: Page, screen: string): Promise<Audit> {
   // After a full reload the browser starts fetching the Bengali font only when Bangla text is laid out, which can be
   // after fonts.ready resolved. If the page shows Bangla, give the font up to 5 s; if it never loads, the check fails.
   await page.waitForFunction(
-    () => !/[ঀ-৿]/.test(document.body.innerText) || Array.from(document.fonts).some((f) => /Bengali/i.test(f.family) && f.status === 'loaded'),
+    () => !/[ঀ-৿]/.test(document.body.innerText) || Array.from(document.fonts).some((f) => /Bangla|Baloo|Galada/i.test(f.family) && f.status === 'loaded'),
     null, { timeout: 5000 },
   ).catch(() => {});
   const result = await page.evaluate(() => {
@@ -62,7 +63,7 @@ async function audit(page: Page, screen: string): Promise<Audit> {
       }
       if (Math.min(w, h) < 48 - 0.5) smallTargets.push(`${describe(el)} ${Math.round(w)}×${Math.round(h)}`);
     }
-    const bengaliFontLoaded = Array.from(document.fonts).some((f) => /Bengali/i.test(f.family) && f.status === 'loaded');
+    const bengaliFontLoaded = Array.from(document.fonts).some((f) => /Bangla|Baloo|Galada/i.test(f.family) && f.status === 'loaded');
     const imgs = Array.from(document.images).filter(visible);
     return {
       overflowX: document.documentElement.scrollWidth - vw,
@@ -83,9 +84,7 @@ function check(a: Audit) {
   expect.soft(a.overflowX, `${a.screen}: page scrolls horizontally`).toBeLessThanOrEqual(0);
   expect.soft(a.offenders, `${a.screen}: elements outside the viewport`).toEqual([]);
   expect.soft(a.smallTargets, `${a.screen}: targets under 48 px (FR-UX-03)`).toEqual([]);
-  // The modern_cards / minimal menu templates deliberately use the device's Bengali system font (Android ships Noto Sans
-  // Bengali) to keep the customer menu light (D-48); everything else must have loaded a bundled Bengali web font.
-  if (!/^menu:(modern_cards|minimal)$/.test(a.screen)) expect.soft(a.bengaliFontLoaded, `${a.screen}: Bangla web font not loaded`).toBe(true);
+  expect.soft(a.bengaliFontLoaded, `${a.screen}: Bangla web font not loaded`).toBe(true);
   expect.soft(a.images.unsized, `${a.screen}: images without reserved size (layout shift)`).toBe(0);
 }
 
@@ -131,7 +130,7 @@ test('waiter: tables, menu picker, order review, ready, orders', async ({ page }
   await page.getByRole('button', { name: /দেখুন/ }).click();
   await expect(page.getByRole('button', { name: /অর্ডার নিশ্চিত/ })).toBeVisible();
   results.push(await audit(page, 'waiter:order-review'));
-  for (const path of ['/waiter/ready', '/waiter/orders', '/waiter/more']) {
+  for (const path of ['/waiter/ready', '/waiter/orders', '/waiter/settings']) {
     await page.goto(path);
     results.push(await audit(page, `waiter:${path.split('/').pop()}`));
   }
@@ -146,22 +145,56 @@ test('kitchen board', async ({ page }) => {
   check(a);
 });
 
-test('owner: home, menu, staff, direct sale, QR, settings', async ({ page }) => {
+test('owner: home, menu, food library, themes, staff, QR, settings', async ({ page }) => {
   await login(page, 'owner');
   await expect(page.getByText('৳ 12,50,500').or(page.getByText('৳ 1,250,500')).first()).toBeVisible();
   results.push(await audit(page, 'owner:home'));
-  for (const path of ['/owner/menu', '/owner/staff', '/owner/direct-sale/new', '/owner/qr', '/owner/settings', '/owner/more']) {
+  for (const path of ['/owner/menu', '/owner/staff', '/owner/menu/library', '/owner/menu/templates', '/owner/qr', '/owner/settings']) {
     await page.goto(path);
     results.push(await audit(page, `owner:${path.slice(7)}`));
   }
   results.filter((r) => r.screen.startsWith('owner:')).forEach(check);
 });
 
-test('admin: dashboard and create-restaurant form', async ({ page }) => {
+test('admin: dashboard, create-restaurant form, fees, settings', async ({ page }) => {
   await login(page, 'admin');
   await expect(page.getByText('প্ল্যাটফর্মের সারসংক্ষেপ').first()).toBeVisible();
   results.push(await audit(page, 'admin:home'));
-  await page.goto('/admin/restaurants/new');
-  results.push(await audit(page, 'admin:restaurants/new'));
+  for (const path of ['restaurants/new', 'fees', 'settings']) {
+    await page.goto(`/admin/${path}`);
+    results.push(await audit(page, `admin:${path}`));
+  }
   results.filter((r) => r.screen.startsWith('admin:')).forEach(check);
 });
+
+// A fixed button must be the thing a finger actually hits: once, the Add food button sat underneath the bottom menu.
+const ROUTES = {
+  owner: ['/owner', '/owner/menu', '/owner/menu/library', '/owner/menu/categories/c1', '/owner/menu/items/new?category=c1', '/owner/menu/templates/classic', '/owner/tables', '/owner/staff', '/owner/staff/new', '/owner/settings', '/owner/settings/presets', '/owner/settings/branding', '/owner/settings/pin'],
+  waiter: ['/waiter', '/waiter/tables/t2', '/waiter/tables/t1/order', '/waiter/ready', '/waiter/orders', '/waiter/settings'],
+} as const;
+for (const [kind, routes] of Object.entries(ROUTES)) {
+  test(`${kind}: no button is hidden under the bottom menu`, async ({ page }) => {
+    await login(page, kind as 'owner' | 'waiter');
+    for (const path of routes) {
+      await page.goto(path);
+      await page.locator('.topbar').first().waitFor();
+      await page.waitForTimeout(700);
+      for (let i = 0; i < 3; i++) {                    // long lists keep growing while they scroll into view
+        await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }));
+        await page.waitForTimeout(150);
+      }
+      const covered = await page.evaluate(() => {
+        const bar = [...document.querySelectorAll<HTMLElement>('.actionbar button, .actionbar a')];
+        const last = [...document.querySelectorAll<HTMLElement>('main button, main a, main input, main textarea')].filter((e) => e.offsetParent && !e.closest('.actionbar')).slice(-1);
+        return [...bar, ...last].flatMap((el) => {
+          const r = el.getBoundingClientRect();
+          return [0.25, 0.5, 0.75].filter((y) => {
+            const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height * y);
+            return !hit || !(el.contains(hit) || hit.contains(el));
+          }).map((y) => `${el.innerText.replace(/\s+/g, ' ').slice(0, 30)} @${y}`);
+        });
+      });
+      expect.soft(covered, `${path}: covered buttons`).toEqual([]);
+    }
+  });
+}

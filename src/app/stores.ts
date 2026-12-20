@@ -3,16 +3,9 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
 export type UiLanguage = 'bn' | 'en' | 'bn_en';
-export type Theme = 'system' | 'light' | 'dark';
-export type Lite = 'auto' | 'on' | 'off';
 
 type Prefs = {
   lang: UiLanguage | null;           // null → profile / restaurant default
-  numerals: 'latin' | 'bangla' | null;
-  theme: Theme;
-  lite: Lite;
-  sound: boolean;
-  voice: boolean;
   receiptWidth: 58 | 80;
   set: (p: Partial<Omit<Prefs, 'set'>>) => void;
 };
@@ -20,10 +13,10 @@ type Prefs = {
 export const usePrefs = create<Prefs>()(
   persist(
     (set) => ({
-      lang: null, numerals: null, theme: 'system', lite: 'auto', sound: true, voice: false, receiptWidth: 80,
+      lang: null, receiptWidth: 80,
       set: (p) => set(p),
     }),
-    { name: 'ros-prefs' },
+    { name: 'ros-prefs', partialize: ({ lang, receiptWidth }) => ({ lang, receiptWidth }), merge: (old, now) => { const o = (old ?? {}) as Partial<Prefs>; return { ...now, lang: o.lang ?? null, receiptWidth: o.receiptWidth ?? 80 }; } },
   ),
 );
 

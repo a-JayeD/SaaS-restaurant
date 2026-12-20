@@ -41,10 +41,10 @@ export function UpdatePrompt() {
   }, []);
   if (!show) return null;
   return (
-    <div className="pointer-events-none fixed inset-x-0 top-[calc(64px+var(--safe-top))] z-50 flex justify-center no-print">
+    <div className="pointer-events-none fixed inset-x-0 top-[calc(72px+var(--safe-top))] z-50 flex justify-center no-print">
       <button disabled={busy > 0} onClick={() => void updateFn?.(true)}
-        className="glass pointer-events-auto flex items-center gap-2 rounded-full px-4 py-2 text-[15px] font-semibold text-brand disabled:opacity-60">
-        <ArrowsClockwise size={20} aria-hidden />
+        className="toast-in pointer-events-auto flex min-h-12 items-center gap-2 rounded-full bg-brand-deep px-5 py-2 text-[15px] font-semibold text-white shadow-[var(--shadow-e3)] disabled:opacity-60">
+        <ArrowsClockwise size={20} weight="bold" className="text-lime" aria-hidden />
         <L k="update_available" inline /> · <L k="update_now" inline />
       </button>
     </div>

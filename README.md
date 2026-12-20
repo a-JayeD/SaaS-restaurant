@@ -2,7 +2,7 @@
 
 A multi-tenant restaurant management PWA for Bangladesh: waiter ordering on ordinary Android phones, a kitchen board,
 billing with audited corrections, manual payment records (cash, bKash, Nagad, card…), dues, owner sales reports,
-platform administration and a public QR menu with five templates. Bangla + English throughout.
+a library of 78 ready dishes, platform administration and a public QR menu with five designs. Bangla + English throughout.
 
 - **Frontend:** React 19 + TypeScript (strict), Vite 8, Tailwind CSS 4, TanStack Query, Zustand, React Router, vite-plugin-pwa (Workbox).
   The public menu is a separate ~13 KB (gz) Preact-compat bundle.

@@ -1,15 +1,44 @@
-.t-modern { --bg: #F5F6F8; --ink: #111827; --accent: #F97316; background: var(--bg); color: var(--ink); min-height: 100dvh; }
-.t-modern .pm-title { font-size: 1.7rem; font-weight: 800; }
-.t-modern .pm-catnav a[aria-current="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
-.t-modern .pm-cat-title { font-size: 1.35rem; font-weight: 800; }
-.mc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-@media (max-width: 359px) { .mc-grid { grid-template-columns: 1fr; } }
-@media (min-width: 720px) { .mc-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-.mc-card { display: flex; flex-direction: column; text-align: left; background: #fff; border-radius: 18px; overflow: hidden; box-shadow: 0 1px 2px rgba(16,24,40,.06), 0 6px 16px rgba(16,24,40,.06); }
-.mc-img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; background: #eef0f3; }
-.mc-placeholder { display: flex; align-items: center; justify-content: center; font-size: 2.2rem; background: repeating-linear-gradient(45deg, #fff4ec, #fff4ec 10px, #ffe9d9 10px, #ffe9d9 20px); }
-.mc-body { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px 12px; flex: 1; }
-.mc-name { font-weight: 700; line-height: 1.25; }
-.mc-desc { font-size: .85rem; opacity: .7; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.mc-foot { margin-top: auto; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding-top: 4px; }
-.t-modern .pm-price { background: var(--accent); color: #fff; border-radius: 999px; padding: 2px 10px; font-weight: 800; font-size: .95rem; }
+.menu-modern_cards {
+  --pm-bg: #fff; --pm-ink: #1d1411; --pm-soft: #6f625c; --pm-accent: #d63d08; --pm-line: #f0e9e5;
+  --pm-title-font: "Baloo Da 2 Variable", var(--pm-body);
+  background: var(--pm-bg); color: var(--pm-ink); min-height: 100dvh; overflow-x: clip;
+}
+.fa-hero { position: relative; height: min(64vw, 330px); min-height: 190px; overflow: hidden; background: #ff5a1f radial-gradient(circle at 78% 18%, #ffb545, transparent 58%); }
+.fa-cover { width: 100%; height: 100% !important; object-fit: cover; animation: fa-zoom 1.5s cubic-bezier(.16, 1, .3, 1) both; }
+@keyframes fa-zoom { from { transform: scale(1.22); filter: blur(14px); } }
+.fa-lang { position: absolute; top: 14px; right: 14px; z-index: 2; }
+.fa-brand { position: relative; max-width: 760px; margin: -34px auto 0; padding: 24px 20px 6px; background: #fff; border-radius: 34px 34px 0 0; animation: fa-lift .75s cubic-bezier(.16, 1, .3, 1) both; }
+@keyframes fa-lift { from { transform: translateY(46px); } }
+.fa-logo { position: absolute; right: 22px; top: -38px; width: 76px; height: 76px !important; object-fit: cover; border-radius: 24px; border: 4px solid #fff; background: #fff; box-shadow: 0 10px 24px -8px rgba(80, 30, 10, .35); }
+.fa-brand h1 { font-family: var(--pm-title-font); font-size: clamp(2.1rem, 10vw, 3.1rem); line-height: 1.06; font-weight: 800; letter-spacing: -.01em; padding-right: 84px; text-wrap: balance; }
+.fa-alt { font-size: 1.02rem; font-weight: 600; color: var(--pm-soft); }
+.fa-tagline { margin-top: 6px; font-size: 1.08rem; color: #4c403a; text-wrap: pretty; }
+.fa-contact { margin-top: 8px; font-weight: 600; font-size: .95rem; }
+
+.fa-glance { max-width: 760px; margin: 6px auto 0; display: flex; gap: 12px; padding: 8px 20px 18px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; scroll-padding: 20px; }
+.fa-glance::-webkit-scrollbar { display: none; }
+.fa-glance button { position: relative; flex: 0 0 146px; height: 178px; border-radius: 26px; overflow: hidden; scroll-snap-align: start; color: #fff; transition: transform .35s cubic-bezier(.34, 1.56, .64, 1); }
+.fa-glance button:active { transform: scale(.95); }
+.fa-glance img { width: 100%; height: 100% !important; object-fit: cover; }
+.fa-glance button::after { content: ""; position: absolute; inset: 35% 0 0; background: linear-gradient(transparent, rgba(24, 8, 2, .82)); }
+.fa-glance span { position: absolute; left: 14px; right: 14px; bottom: 12px; z-index: 1; font-family: var(--pm-title-font); font-weight: 700; font-size: 1.08rem; line-height: 1.15; }
+
+.menu-modern_cards .pm-catnav { gap: 4px; padding: 0 12px; max-width: 760px; margin: 0 auto; box-shadow: inset 0 -1px var(--pm-line); }
+.menu-modern_cards .pm-catnav a { position: relative; padding: 0 13px; min-height: 54px; color: var(--pm-soft); font-size: 1.02rem; }
+.menu-modern_cards .pm-catnav a::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: 0; height: 4px; border-radius: 4px 4px 0 0; background: #ff5a1f; transform: scaleX(0); transition: transform .4s cubic-bezier(.22, 1, .36, 1); }
+.menu-modern_cards .pm-catnav a[aria-current] { color: var(--pm-ink); }
+.menu-modern_cards .pm-catnav a[aria-current]::after { transform: none; }
+
+.menu-modern_cards .pm-section { padding-top: 28px; }
+.menu-modern_cards .pm-cat-title { font-family: var(--pm-title-font); font-size: 1.75rem; line-height: 1.15; font-weight: 800; }
+.menu-modern_cards .pm-cat-title small { font-family: var(--pm-body); font-size: .95rem; color: var(--pm-soft); }
+.fa-list li + li { border-top: 1px solid var(--pm-line); }
+.fa-row { display: flex; align-items: center; gap: 16px; width: 100%; padding: 16px 0; transition: transform .25s, opacity .25s; }
+.fa-row:active { transform: scale(.985); opacity: .8; }
+.fa-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.fa-name .pm-item-name { font-size: 1.16rem; font-weight: 700; line-height: 1.3; }
+.fa-desc { color: var(--pm-soft); font-size: .96rem; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.fa-foot { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
+.fa-foot .pm-price { font-size: 1.15rem; font-weight: 800; color: var(--pm-accent); }
+.fa-photo { width: 112px; height: 112px !important; object-fit: cover; border-radius: 24px; flex-shrink: 0; background: #f6efeb; }
+.fa-none .fa-name, .fa-none .fa-desc, .fa-none .pm-price, .fa-none .fa-photo { opacity: .5; filter: grayscale(1); }

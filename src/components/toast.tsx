@@ -1,10 +1,9 @@
-// Toasts / snackbars (§4.2): glass, above the action bar, 4 s (8 s with an action), aria-live announced.
+// Toasts (§4.2): drop in under the header so they never cover the action bar; 4 s (8 s with an action), announced.
 import { create } from 'zustand';
 import { CheckCircle, Info, WarningCircle, XCircle } from '@phosphor-icons/react';
 import { L, pair, useI18n, type Vars } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/messages';
 import { AppError, toAppError } from '@/lib/errors';
-import { play } from '@/lib/audio';
 import { haptic } from '@/lib/device';
 
 type Tone = 'success' | 'error' | 'info' | 'warning';
@@ -15,19 +14,24 @@ type ToastItem = {
   en: string;
   action?: { label: MessageKey; run: () => void };
   ttl: number;
+  leaving?: boolean;
 };
 type ToastState = { items: ToastItem[]; push: (t: Omit<ToastItem, 'id'>) => number; dismiss: (id: number) => void };
 
 let seq = 0;
-export const useToasts = create<ToastState>((set) => ({
+const EXIT_MS = 220;
+export const useToasts = create<ToastState>((set, get) => ({
   items: [],
   push: (t) => {
     const id = ++seq;
     set((s) => ({ items: [...s.items.slice(-2), { ...t, id }] }));
-    setTimeout(() => set((s) => ({ items: s.items.filter((x) => x.id !== id) })), t.ttl);
+    setTimeout(() => get().dismiss(id), t.ttl);
     return id;
   },
-  dismiss: (id) => set((s) => ({ items: s.items.filter((x) => x.id !== id) })),
+  dismiss: (id) => {
+    set((s) => ({ items: s.items.map((x) => (x.id === id ? { ...x, leaving: true } : x)) }));
+    setTimeout(() => set((s) => ({ items: s.items.filter((x) => x.id !== id) })), EXIT_MS);
+  },
 }));
 
 export const toast = {
@@ -42,7 +46,6 @@ export const toast = {
     const err = e instanceof AppError ? e : toAppError(e);
     const key = (`err_${err.code}` as MessageKey);
     const vars: Vars = { name: String(err.detail?.name ?? ''), n: String(err.detail?.count ?? '') };
-    play('error');
     haptic.error();
     const p = pair(key, vars);
     const known = !p.bn.startsWith('err_');
@@ -51,26 +54,27 @@ export const toast = {
 };
 
 const ICON = { success: CheckCircle, error: XCircle, info: Info, warning: WarningCircle } as const;
-const COLOR = { success: 'text-ok', error: 'text-bad', info: 'text-info', warning: 'text-warn' } as const;
+const COLOR = { success: 'text-lime', error: 'text-[#ff8a94]', info: 'text-[#8ec5ff]', warning: 'text-[#ffc46b]' } as const;
 
 export function ToastHost() {
   const items = useToasts((s) => s.items);
   const dismiss = useToasts((s) => s.dismiss);
-  const { mode, digits } = useI18n();
+  const { mode } = useI18n();
   return (
-    <div className="pointer-events-none fixed inset-x-0 z-[60] flex flex-col items-center gap-2 px-3" style={{ bottom: 'calc(96px + var(--safe-bottom))' }}>
+    <div className="pointer-events-none fixed inset-x-0 top-[calc(72px+var(--safe-top))] z-[60] flex flex-col items-center gap-2 px-3 no-print">
       {items.map((t) => {
         const Icon = ICON[t.tone];
         return (
           <div key={t.id} role={t.tone === 'error' ? 'alert' : 'status'} aria-live={t.tone === 'error' ? 'assertive' : 'polite'}
-            className="glass pointer-events-auto fade-in flex w-full max-w-md items-center gap-3 rounded-2xl px-4 py-3">
-            <Icon size={28} weight="fill" className={COLOR[t.tone]} aria-hidden />
+            onClick={() => dismiss(t.id)}
+            className={`pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-[20px] bg-brand-deep px-4 py-3 text-white shadow-[var(--shadow-e3)] ${t.leaving ? 'toast-out' : 'toast-in'}`}>
+            <Icon size={28} weight="fill" className={`pop shrink-0 ${COLOR[t.tone]}`} aria-hidden />
             <div className="min-w-0 flex-1 leading-tight">
-              {mode !== 'en' && <div lang="bn" className="font-semibold">{digits(t.bn)}</div>}
-              {mode !== 'bn' && <div lang="en" className={mode === 'en' ? 'font-semibold' : 'text-[13px] text-ink-2'}>{t.en}</div>}
+              {mode !== 'en' && <div lang="bn" className="font-semibold">{t.bn}</div>}
+              {mode !== 'bn' && <div lang="en" className={mode === 'en' ? 'font-semibold' : 'text-[14px] opacity-80'}>{t.en}</div>}
             </div>
             {t.action && (
-              <button className="btn btn-neutral min-h-11 px-3 text-[15px]" onClick={() => { t.action!.run(); dismiss(t.id); }}>
+              <button className="btn min-h-12 shrink-0 bg-white/15 px-3 text-[15px]" onClick={() => t.action!.run()}>
                 <L k={t.action.label} />
               </button>
             )}

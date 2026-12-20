@@ -12,7 +12,7 @@ A restaurant's whole day (taking orders, cooking, serving, billing, collecting m
 **Product principles**
 
 1. **Fast in a rush.** Every frequent action takes three taps or fewer and needs almost no typing.
-2. **Understandable without reading.** Every important action has an icon, a Bangla label, an English helper label and, where possible, a sound.
+2. **Understandable without reading.** Every important action has an icon, a Bangla label, an English helper label and, where possible, a vibration.
 3. **Money is sacred.** Totals are always server-computed, every change is attributed, nothing is silently deleted, and double taps never double-charge.
 4. **Beautiful but never in the way.** It is premium and glassy, yet still smooth on a ৳12,000 phone in a dim kitchen.
 5. **Small and reliable over big and fragile.** Each feature must earn its place.
@@ -147,8 +147,8 @@ Priority: **M** = must for v1, **S** = should for v1 (may slip to v1.1), **L** =
 
 | ID | Requirement | P |
 |---|---|---|
-| FR-OWN-DS-01 | Record a direct (manual) sale that did not go through the waiter flow: either pick menu items with quantities (price snapshots) or enter an amount with a description. Payment is full, partial or due, with the same rules as table bills. | M |
-| FR-OWN-DS-02 | Direct sales appear in all sales reports, marked "সরাসরি / Direct" (implemented as bills with `source = direct`, D-35). | M |
+| FR-OWN-DS-01 | ~~Owner direct-sale form~~ Removed (D-68): owners do not take orders. | — |
+| FR-OWN-DS-02 | Past direct sales still appear in all sales reports, marked "সরাসরি / Direct" (implemented as bills with `source = direct`, D-35). | M |
 | FR-OWN-DUE-01 | Every due has a mandatory reason/note. Customer name and phone are optional. | M |
 | FR-OWN-DUE-02 | Owner can view open dues, collect full or partial due payments later (attributed to the collector) and write off a due with a reason. | M |
 
@@ -221,7 +221,7 @@ Priority: **M** = must for v1, **S** = should for v1 (may slip to v1.1), **L** =
 | FR-KIT-01 | Kitchen board shows separate tickets: order number, table label (large), elapsed time, item lines (`Burger × 2`), customizations as high-contrast chips, order note. | M |
 | FR-KIT-02 | Exactly one primary button per ticket: New → **রান্না শুরু / Start Preparing**; Preparing → **তৈরি / Ready**. | M |
 | FR-KIT-03 | Phone: tabs New / Preparing. Tablet landscape: two columns plus a thin "waiting for pickup" strip. | M |
-| FR-KIT-04 | New ticket: chime, vibration and optional Bangla voice ("নতুন অর্ডার, টেবিল চার"). | M |
+| FR-KIT-04 | New ticket: it animates in, pulses and vibrates the device (no sound, D-66). | M |
 | FR-KIT-05 | Adjusted lines show strikethrough and a "পরিবর্তন / Changed" badge. Cancelled tickets fade out with a "বাতিল / Cancelled" overlay. | M |
 | FR-KIT-06 | Undo within 15 seconds of a status change (snackbar), only if the order is not yet picked up. | M |
 | FR-KIT-07 | Late indicator: amber pulsing border and "দেরি / Late" after a configurable threshold (default 15 min). | S |
@@ -244,7 +244,7 @@ Priority: **M** = must for v1, **S** = should for v1 (may slip to v1.1), **L** =
 
 | ID | Requirement | P |
 |---|---|---|
-| FR-NOT-01 | In-app realtime alerts with sound and vibration: order ready (waiters), order changed/cancelled (kitchen), served correction / new due / bill voided (owner). | M |
+| FR-NOT-01 | In-app realtime alerts with vibration (no sound, D-66): order ready (waiters), order changed/cancelled (kitchen), served correction / new due / bill voided (owner). | M |
 | FR-NOT-02 | When an order is picked up, its ready alerts disappear for all other waiters. | M |
 | FR-NOT-03 | Web Push for installed PWAs so waiters with locked screens still get "order ready". | S |
 | FR-NOT-04 | On reconnect, screens refetch state. Correctness never depends on receiving every realtime event. | M |
@@ -257,18 +257,18 @@ Priority: **M** = must for v1, **S** = should for v1 (may slip to v1.1), **L** =
 | FR-UX-02 | Every important action = icon + Bangla label + English helper label. No icon-only important actions. | M |
 | FR-UX-03 | Touch targets ≥ 48 px. Main operational actions ≥ 56 px. Kitchen actions ≥ 64 px. | M |
 | FR-UX-04 | Status is never communicated by colour alone (icon + text + shape). | M |
-| FR-UX-05 | Optional audio assistance via speech synthesis where a Bangla voice exists, plus earcons. Never required. | S |
+| FR-UX-05 | ~~Audio assistance~~ Removed (D-66). | — |
 | FR-UX-06 | First-use guidance per role (3–4 coach steps, skippable, replayable from Help). | S |
-| FR-UX-07 | Respect `prefers-reduced-motion` and `prefers-reduced-transparency`. Lite mode on low-end devices. | M |
+| FR-UX-07 | Respect `prefers-reduced-motion` and `prefers-reduced-transparency`. Light theme only (D-65). | M |
 | FR-UX-08 | Light and dark themes. The kitchen defaults to dark. | M |
-| FR-UX-09 | Numerals: Latin digits by default, Bangla digits optional per user. Money formatted `৳ 1,25,000` (lakh grouping). | M |
+| FR-UX-09 | Numerals: Latin digits everywhere (D-66). Money formatted `৳ 1,25,000` (lakh grouping). | M |
 
 ### 5.17 PWA (PWA)
 
 | ID | Requirement | P |
 |---|---|---|
 | FR-PWA-01 | Installable (manifest, maskable icons, standalone display, theme colour). Custom install prompt on the login screen and the More screen. | M |
-| FR-PWA-02 | Service worker caches the app shell, fonts, icons and sounds. Offline shows the last loaded data read-only with an offline banner. Writes show "ইন্টারনেট নেই / No internet" with retry. | M |
+| FR-PWA-02 | Service worker caches the app shell, fonts and icons. Offline shows the last loaded data read-only with an offline banner. Writes show "ইন্টারনেট নেই / No internet" with retry. | M |
 | FR-PWA-03 | New version available → non-blocking "আপডেট আছে / Update available" prompt. It never reloads during an active payment or order. | M |
 
 ## 6. Non-functional requirements
@@ -277,7 +277,7 @@ Priority: **M** = must for v1, **S** = should for v1 (may slip to v1.1), **L** =
 |---|---|---|
 | NFR-01 | Performance | Staff app initial JS ≤ 200 KB gzipped (route-split). Interaction feedback ≤ 100 ms. Screen transitions ≤ 250 ms. |
 | NFR-02 | Performance | Kitchen receives a new order within 2 s (p95) on 4G. Waiter receives ready alerts within 2 s (p95). |
-| NFR-03 | Performance | Smooth (≥ 50 fps) scrolling of the table grid and menu list on a 2 GB RAM Android device with Lite mode. |
+| NFR-03 | Performance | Smooth (≥ 50 fps) scrolling of the table grid and menu list on a 2 GB RAM Android device. |
 | NFR-04 | Compatibility | Android 9+ Chrome/WebView ≥ 100, iOS Safari 16.4+, desktop Chrome/Edge/Firefox. Minimum viewport 360 × 640. |
 | NFR-05 | Reliability | All money operations are atomic and idempotent and survive retries and concurrent users without duplicates or wrong totals. |
 | NFR-06 | Reliability | Realtime is advisory: data is always refetched on reconnect and on window focus. |
@@ -388,6 +388,13 @@ Priority: **M** = must for v1, **S** = should for v1 (may slip to v1.1), **L** =
 | **D-62** | *(Prompt 3)* The first platform admin is created by a one-time, service-role-only database function `bootstrap_platform_admin(identifier, name, phone)` (migration 0020) that links an existing Auth user atomically and **refuses once any admin exists**. Two operator paths: dashboard "Add user" + one SQL call, or `npm run bootstrap:admin` reading a git-ignored `.env.bootstrap.local`. Additional admins are added deliberately via SQL by the database owner. | No public admin registration, no hard-coded credentials, no half-created admins, self-disabling. | Bootstrap script with client-side compensation only (could not delete protected profile rows). |
 | **D-63** | *(Prompt 3)* The public menu is fetched with `GET /rest/v1/rpc/get_public_menu?p_menu_code=…` (the function is `STABLE`), so the service worker can cache it; the staff app registers the service worker on page load (including `/login`), the customer menu never registers it; all browser requests time out (30 s API, 120 s uploads) and map to a retryable `TIMEOUT` error. | The Cache API cannot store POST; staff install the app from the login page; stalled mobile connections must not hang money flows (retries are idempotent). | POST + NetworkFirst (never cached); SW only after login; no timeouts. |
 | **D-64** | *(Prompt 3)* Backups are data-only logical dumps (`public` + `auth.users`/`auth.identities`), age-encrypted, nightly via GitHub Actions (artifact fallback when no S3 storage) plus weekly manual copies; restore = migrations first, then one transaction with `session_replication_role = replica` after removing migration-seeded rows. Production migrations are applied only by hand (`deploy-db` is manual-dispatch with a typed confirmation), staging first. | Supabase Free has no backups; the Supabase `postgres` role is not a superuser (`--disable-triggers` unavailable); schema is reproducible from git; migrations are irreversible. | Full custom-format dumps restored with `pg_restore --disable-triggers`; migrations on every push. |
+| **D-65** | *(Dec 2026)* One light theme for every screen, the kitchen included. Emerald brand, near-white ground; status hues stay reserved (green free/ready, rose occupied/danger, amber cooking, blue new, violet due). Dark theme, theme switching and Lite mode are gone. Supersedes the theme parts of D-20. | The owner asked for it: better visibility outdoors, one look to learn. | Auto/dark themes. |
+| **D-66** | *(Dec 2026)* Sound, voice assistance and the numerals setting are removed. Digits are always Latin. New tickets and ready orders alert by on-screen motion, badge and vibration. The columns `numeral_style`, `theme`, `lite_mode` and `audio_assist` stay in the database, unused. Supersedes D-49. | The owner asked for it; leaving the columns avoids a migration on a live database. | Dropping the columns. |
+| **D-67** | *(Dec 2026)* "More" is replaced by **Settings** for every role. The account part holds change password, install app and log out; switching workspace shows only for accounts with more than one. The language choice (বাং · EN · both) sits in the header of every main screen. Old `/more` addresses redirect. Supersedes the "More" tab in D-53. | Fewer places to look. | Keeping "More". |
+| **D-68** | *(Dec 2026)* The owner app has no way to create an order or a sale: the direct-sale screen is removed. Owners still collect on existing bills and dues. Past direct sales stay in reports; the RPC `record_direct_sale` stays but nothing calls it. Supersedes the direct-sale part of D-24. | The owner asked that owners cannot take orders. | Hiding only the shortcut. |
+| **D-69** | *(Dec 2026)* Food library: 78 common dishes with photo and Bangla/English text ship with the app (`src/data/food-library.ts`, `public/food/`). An owner taps dishes, types prices and adds them; each becomes an ordinary `menu_items` row that can be edited. Library photos are stored as `library/<slug>-960.webp` and served from `/food/`. Photos are CC0, CC BY or CC BY-SA from Wikimedia Commons, credited in `/photo-credits.html`. | Menu setup in minutes without typing or photographing. No storage used per restaurant. | Copying photos into each restaurant's storage. |
+| **D-70** | *(Dec 2026)* The five public menu designs are redrawn under their old keys: `modern_cards` Food App, `classic` Classic Bistro, `bengali_heritage` Nokshi Bangla, `premium_dark` Black & Gold, `minimal` Café. | Restaurants keep their chosen design and QR code; no migration. | New keys. |
+| **D-71** | *(Dec 2026)* Screens change through View Transitions (directional slide with a short blur), started by `useNav()` in `src/lib/nav.ts`. Anything fixed to the bottom sits above the menu through `--nav-space`; a browser test presses on the last control and every action-bar button of each owner and waiter screen. `prefers-reduced-motion` turns motion off. | Asked-for smoothness; "Add food" had been hidden under the menu and could not be tapped. | Per-screen bottom padding. |
 
 ## 10. Open questions (defaults applied until answered)
 

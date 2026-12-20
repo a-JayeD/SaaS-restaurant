@@ -68,7 +68,7 @@ Legend: ✅ allowed · ❌ not allowed · ◐ allowed with a condition (see note
 | View staff list with phone numbers | ❌ | ✅ | ❌ | ❌ |
 | View co-worker names and photos (directory) | ❌ | ✅ | ✅ | ✅ |
 | Change own password | ✅ | ✅ | ✅ | ✅ |
-| Change own language / numerals / audio / theme | ✅ | ✅ | ✅ | ✅ |
+| Change own language | ✅ | ✅ | ✅ | ✅ |
 
 6. Admin manages owners only. Staff belong to the owner's domain.
 7. Only if **every** membership of that user is in a restaurant this owner owns (D-33). Otherwise it is refused with `CANNOT_MANAGE_SHARED_ACCOUNT` and only the platform admin can do it.
@@ -101,7 +101,7 @@ Legend: ✅ allowed · ❌ not allowed · ◐ allowed with a condition (see note
 | Close session ("টেবিল খালি / TABLE IS EMPTY NOW") | ◐ ¹² | ◐ ¹² | ❌ |
 
 10. Chef sees table labels on tickets only.
-11. Owners do not place orders (brief). Walk-in/counter sales use Direct Sale.
+11. Owners do not place orders or record sales (brief, D-68). They collect on existing bills and dues.
 12. Only when the close guards pass: no unbilled orders, no open bills, nothing still in the kitchen (D-23).
 
 ## 6. Orders and kitchen
@@ -162,10 +162,10 @@ Legend: ✅ allowed · ❌ not allowed · ◐ allowed with a condition (see note
 
 | Event | Recipients | Channel | Auto-resolves when |
 |---|---|---|---|
-| Order placed | Chefs (via kitchen board realtime, not a notification row) | Realtime + chime + optional voice | Order leaves `new` |
-| Order changed while `new`/`preparing` | All active chefs | Notification + kitchen ticket badge + sound | Order becomes `ready` |
+| Order placed | Chefs (via kitchen board realtime, not a notification row) | Realtime + on-screen pulse + vibration | Order leaves `new` |
+| Order changed while `new`/`preparing` | All active chefs | Notification + kitchen ticket badge | Order becomes `ready` |
 | Order cancelled (all items removed) | All active chefs | Notification + ticket overlay | Immediately after display (5 s) |
-| Order ready | All active waiters | Notification + sound + vibration (+ Web Push phase 8) | Any waiter picks it up, or chef undoes |
+| Order ready | All active waiters | Notification + vibration (+ Web Push phase 8) | Any waiter picks it up, or chef undoes |
 | Served correction made | All active owners | Notification | Read |
 | Due created | All active owners | Notification | Read |
 | Bill voided | All active owners | Notification | Read |

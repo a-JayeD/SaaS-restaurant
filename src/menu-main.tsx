@@ -99,23 +99,23 @@ function App() {
   if (state.kind === 'unavailable' || state.kind === 'error') {
     return (
       <main className="pm-state" role="status">
-        <div style={{ fontSize: 48 }} aria-hidden>🍽</div>
+        <img src="/favicon.svg" alt="" width={72} height={72} />
         <h1 lang="bn">মেনু এখন পাওয়া যাচ্ছে না</h1>
         <p lang="en">Menu not available right now</p>
-        {state.kind === 'error' && <button className="pm-close" style={{ padding: '0 20px' }} onClick={() => window.location.reload()}>আবার চেষ্টা করুন · Try again</button>}
+        {state.kind === 'error' && <button className="pm-retry" onClick={() => window.location.reload()}>আবার চেষ্টা করুন · Try again</button>}
       </main>
     );
   }
   const key = previewTemplate && TEMPLATES[previewTemplate] ? previewTemplate : state.menu.template.key;
   const Template = templateFor(key);
   return (
-    <>
+    <div className={`menu-${key}`}>
       {previewTemplate && <div className="pm-ribbon" role="status">{T.preview.bn} · {T.preview.en}</div>}
       <Suspense fallback={<div className="pm-state" aria-busy="true"><div className="pm-skel" /></div>}>
         <Template menu={state.menu} lang={lang} setLang={setLang} onOpen={setOpen} />
       </Suspense>
-      <ItemSheet item={open} menu={state.menu} lang={lang} onClose={() => setOpen(null)} />
-    </>
+      <ItemSheet item={open} lang={lang} onClose={() => setOpen(null)} />
+    </div>
   );
 }
 

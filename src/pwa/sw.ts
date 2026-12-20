@@ -13,14 +13,14 @@ cleanupOutdatedCaches();
 
 // SPA navigation: public menu URLs get menu.html; everything else the staff app shell.
 registerRoute(new NavigationRoute(createHandlerBoundToURL('/menu.html'), { allowlist: [/^\/m\//, /^\/menu\//] }));
-registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html'), { denylist: [/^\/m\//, /^\/menu\//, /^\/api\//] }));
+registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html'), { denylist: [/^\/m\//, /^\/menu\//, /^\/api\//, /^\/photo-credits/] }));
 
-// Public menu images: immutable, content-hashed names → cache first, 30 days, 200 entries.
+// Menu photos (owner uploads with content-hashed names, and the built-in food library) → cache first, 30 days.
 registerRoute(
-  ({ url }) => url.pathname.includes('/storage/v1/object/public/menu-images/'),
+  ({ url }) => url.pathname.includes('/storage/v1/object/public/menu-images/') || (url.origin === self.location.origin && url.pathname.startsWith('/food/')),
   new CacheFirst({
     cacheName: 'menu-images',
-    plugins: [new ExpirationPlugin({ maxEntries: 200, maxAgeSeconds: 30 * 24 * 3600 })],
+    plugins: [new ExpirationPlugin({ maxEntries: 300, maxAgeSeconds: 30 * 24 * 3600 })],
   }),
 );
 

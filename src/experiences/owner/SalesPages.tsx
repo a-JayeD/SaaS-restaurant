@@ -1,7 +1,8 @@
 // S-OWN-02…04, S-OWN-25: sales summary, by collector (who received money), by order creator, all bills with
 // filters + pagination, drill-down to bill details, corrections report. All figures come from stored rows.
+import { useNav } from '@/lib/nav';
 import { useMemo, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router';
+import { useParams, useSearchParams } from 'react-router';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { DownloadSimple, Receipt, UserCircle, Wrench, XCircle, Hourglass } from '@phosphor-icons/react';
 import { DataName, L, useI18n } from '@/i18n/i18n';
@@ -9,8 +10,8 @@ import type { MessageKey } from '@/i18n/messages';
 import { useRestaurant } from '@/app/session';
 import { qk, useDirectory, useManageTables, useSalesSummary } from '@/modules/api';
 import { rpc } from '@/lib/rpc';
-import { Button, Card, Chip, EmptyState, ErrorState, ListRow, LoadingList, Money, Page, SectionTitle, Segmented, TopBar } from '@/components/ui';
-import { BillStatusBadge, MethodLabel, OrderCard } from '@/components/domain';
+import { Button, Card, Chip, CountUp, EmptyState, ErrorState, ListRow, LoadingList, Money, Page, SectionTitle, Segmented, TopBar } from '@/components/ui';
+import { Avatar, BillStatusBadge, MethodLabel, OrderCard } from '@/components/domain';
 import { StageBadge } from '@/components/adjust';
 import { DateRangeBar, downloadCsv, useRange, type Range } from './shared';
 import { PAYMENT_METHODS, type BillStatus, type Order, type PaymentMethod } from '@/types/domain';
@@ -27,9 +28,9 @@ function rangeFromParams(params: URLSearchParams): Range | null {
 
 export function SalesPage() {
   const r = useRestaurant();
-  const navigate = useNavigate();
+  const navigate = useNav();
   const [params, setParams] = useSearchParams();
-  const { digits, money } = useI18n();
+  const { money } = useI18n();
   const [range, setRange] = useRange(r.current_business_date);
   const tab = (params.get('tab') as 'collector' | 'creator' | 'bills') ?? 'collector';
   const summary = useSalesSummary(r.id, range.from, range.to);
@@ -49,14 +50,19 @@ export function SalesPage() {
       <Page wide>
         <DateRangeBar today={r.current_business_date} value={range} onChange={setRange} />
         {summary.error ? <ErrorState error={summary.error} onRetry={summary.refetch} /> : (
+          <>
+          <div className="hero rise mb-3 flex items-end justify-between gap-4 p-5">
+            <div className="min-w-0"><div className="text-[16px] font-semibold text-white/85"><L k="sales_billed" inline /></div><div className="money mt-1 text-[38px] font-bold leading-none">{s ? <CountUp value={Number(s.billed_sales)} format={money} /> : '৳ …'}</div></div>
+            <div className="text-right"><div className="text-[16px] font-semibold text-white/85"><L k="sales_collected" inline /></div><div className="money mt-1 text-[24px] font-bold leading-none text-lime">{s ? money(s.collected) : '…'}</div></div>
+          </div>
           <Card>
-            <div className="grid grid-cols-2 gap-x-4 gap-y-3 md:grid-cols-4">
-              {([['sales_billed', s?.billed_sales], ['sales_collected', s?.collected], ['sales_new_dues', s?.new_dues], ['sales_due_collections', s?.due_collections],
-                ['sales_table', s?.table_sales], ['sales_direct', s?.direct_sales], ['sales_written_off', s?.written_off], ['own_outstanding_dues', s?.outstanding_dues]] as Array<[MessageKey, number | string | undefined]>).map(([k, v]) => (
-                <div key={k}><div className="text-[13px] font-semibold text-ink-2"><L k={k} inline /></div><div className="money text-[22px] font-bold">{v === undefined ? '…' : money(v)}</div></div>
+            <div className="grid grid-cols-2 gap-x-4 gap-y-4 md:grid-cols-4">
+              {([['sales_orders', s?.orders, false], ['sales_bills', s?.bills, false], ['sales_new_dues', s?.new_dues, true], ['sales_due_collections', s?.due_collections, true],
+                ['own_outstanding_dues', s?.outstanding_dues, true], ['sales_written_off', s?.written_off, true],
+                // Sales recorded directly by the owner in earlier versions: only shown when a period has any.
+                ...(Number(s?.direct_sales ?? 0) > 0 ? [['sales_table', s?.table_sales, true], ['sales_direct', s?.direct_sales, true]] : [])] as Array<[MessageKey, number | string | undefined, boolean]>).map(([k, v, taka]) => (
+                <div key={k}><div className="text-[14px] font-semibold leading-tight text-ink-2"><L k={k} inline /></div><div className="money mt-0.5 text-[23px] font-bold leading-tight">{v === undefined ? '…' : taka ? money(v) : v}</div></div>
               ))}
-              <div><div className="text-[13px] font-semibold text-ink-2"><L k="sales_orders" inline /></div><div className="text-[22px] font-bold">{digits(String(s?.orders ?? '…'))}</div></div>
-              <div><div className="text-[13px] font-semibold text-ink-2"><L k="sales_bills" inline /></div><div className="text-[22px] font-bold">{digits(String(s?.bills ?? '…'))}</div></div>
             </div>
             {s && Object.keys(s.collected_by_method).length > 0 && (
               <div className="mt-4 border-t border-line pt-3">
@@ -69,6 +75,7 @@ export function SalesPage() {
               </div>
             )}
           </Card>
+          </>
         )}
         <div className="my-4">
           <Segmented value={tab} onChange={(v) => setParams({ tab: v }, { replace: true })}
@@ -77,12 +84,12 @@ export function SalesPage() {
         {tab === 'collector' && (collectors.isLoading ? <LoadingList /> : collectors.error ? <ErrorState error={collectors.error} onRetry={collectors.refetch} /> : !collectors.data?.length ? (
           <EmptyState icon={UserCircle} title="empty_list" />
         ) : (
-          <Card className="py-1">
+          <Card className="rise py-1">
             {collectors.data.map((c) => (
-              <ListRow key={c.user_id}
+              <ListRow key={c.user_id} leading={<Avatar path={null} name={c.full_name} size={44} />}
                 title={<>{c.full_name} {c.role && <span className="badge ml-1 bg-surface-2"><L k={`role_${c.role}` as MessageKey} inline /></span>}</>}
                 subtitle={<>
-                  <L k="payments_count" vars={{ n: digits(String(c.payments)) }} inline />
+                  <L k="payments_count" vars={{ n: c.payments }} inline />
                   {Number(c.direct_collected) > 0 && <> · <L k="owner_direct_sales" inline />: <Money value={c.direct_collected} /></>}
                   {Number(c.due_collections) > 0 && <> · <L k="sales_due_collections" inline />: <Money value={c.due_collections} /></>}
                   <span className="mt-1 flex flex-wrap gap-1">{PAYMENT_METHODS.filter((m) => c.by_method?.[m]).map((m) => <span key={m} className="badge bg-surface-2"><MethodLabel method={m} /> <Money value={c.by_method[m]} /></span>)}</span>
@@ -95,10 +102,10 @@ export function SalesPage() {
         {tab === 'creator' && (creators.isLoading ? <LoadingList /> : creators.error ? <ErrorState error={creators.error} onRetry={creators.refetch} /> : !creators.data?.length ? (
           <EmptyState icon={UserCircle} title="empty_list" />
         ) : (
-          <Card className="py-1">
+          <Card className="rise py-1">
             {creators.data.map((c) => (
-              <ListRow key={c.user_id} title={c.full_name}
-                subtitle={<><L k="orders_count" vars={{ n: digits(String(c.orders)) }} inline />{c.cancelled > 0 && <> · <L k="st_cancelled" inline />: {digits(String(c.cancelled))}</>}</>}
+              <ListRow key={c.user_id} leading={<Avatar path={null} name={c.full_name} size={44} />} title={c.full_name}
+                subtitle={<><L k="orders_count" vars={{ n: c.orders }} inline />{c.cancelled > 0 && <> · <L k="st_cancelled" inline />: {c.cancelled}</>}</>}
                 right={<span className="text-right"><span className="block text-[12px] text-ink-2"><L k="gross_value" inline /></span><Money value={c.gross_value} className="text-[19px] font-bold" /></span>}
                 onClick={() => navigate(`/owner/sales/creator/${c.user_id}?${rq}&name=${encodeURIComponent(c.full_name)}`)} />
             ))}
@@ -112,20 +119,19 @@ export function SalesPage() {
 
 function BillsList({ range }: { range: Range }) {
   const r = useRestaurant();
-  const navigate = useNavigate();
-  const { digits, time, date, s } = useI18n();
+  const navigate = useNav();
+  const { time, date, s } = useI18n();
   const directory = useDirectory(r.id);
   const tables = useManageTables(r.id);
   const [status, setStatus] = useState<BillStatus | null>(null);
-  const [source, setSource] = useState<'table' | 'direct' | null>(null);
   const [collector, setCollector] = useState<string | null>(null);
   const [table, setTable] = useState<string | null>(null);
-  const filters = { status, source, collector, table };
+  const filters = { status, collector, table };
   const q = useInfiniteQuery({
     queryKey: qk.report(r.id, 'bills', { range, filters }),
     initialPageParam: null as string | null,
     queryFn: ({ pageParam }) => rpc<{ rows: BillRow[]; next_cursor: string | null }>('report_bills', {
-      p_restaurant_id: r.id, p_from: range.from, p_to: range.to, p_collector_id: collector, p_status: status, p_source: source,
+      p_restaurant_id: r.id, p_from: range.from, p_to: range.to, p_collector_id: collector, p_status: status, p_source: null,
       p_table_id: table, p_creator_id: null, p_limit: 30, p_cursor: pageParam,
     }),
     getNextPageParam: (last) => last.next_cursor,
@@ -136,15 +142,9 @@ function BillsList({ range }: { range: Range }) {
     <>
       <div className="mb-3 flex flex-col gap-2">
         <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
-          <span className="self-center text-[13px] font-semibold text-ink-2"><L k="filter_payment_status" inline />:</span>
+          <span className="self-center text-[14px] font-semibold text-ink-2"><L k="filter_payment_status" inline />:</span>
           <Chip selected={!status} onClick={() => setStatus(null)}><L k="all" inline /></Chip>
           {statuses.map((st) => <Chip key={st} selected={status === st} onClick={() => setStatus(st)}><L k={`bill_${st}` as MessageKey} inline /></Chip>)}
-        </div>
-        <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
-          <span className="self-center text-[13px] font-semibold text-ink-2"><L k="filter_source" inline />:</span>
-          <Chip selected={!source} onClick={() => setSource(null)}><L k="all" inline /></Chip>
-          <Chip selected={source === 'table'} onClick={() => setSource('table')}><L k="source_table" inline /></Chip>
-          <Chip selected={source === 'direct'} onClick={() => setSource('direct')}><L k="source_direct" inline /></Chip>
         </div>
         <div className="grid grid-cols-2 gap-2">
           <select className="input min-h-12" value={collector ?? ''} onChange={(e) => setCollector(e.target.value || null)} aria-label={s('filter_waiter')}>
@@ -166,7 +166,7 @@ function BillsList({ range }: { range: Range }) {
         <Card className="py-1">
           {rows.map((b) => (
             <ListRow key={b.bill_id}
-              title={<>#{digits(String(b.bill_no))} · {b.source === 'direct' ? <span className="badge bg-info-tint text-info-ink"><L k="source_direct" inline /></span> : <L k="table_label_x" vars={{ label: b.table_label }} inline />}</>}
+              title={<>#{b.bill_no} · {b.source === 'direct' ? <span className="badge bg-info-tint text-info-ink"><L k="source_direct" inline /></span> : <L k="table_label_x" vars={{ label: b.table_label }} inline />}</>}
               subtitle={<>{range.from !== range.to && `${date(b.created_at)} `}{time(b.created_at)}{b.collectors.length ? ` · ${b.collectors.join(', ')}` : ''}</>}
               right={<span className="flex flex-col items-end gap-1"><Money value={b.total_amount} className="font-bold" /><BillStatusBadge status={b.status} /></span>}
               onClick={() => navigate(`/owner/bills/${b.bill_id}`)} />
@@ -184,8 +184,8 @@ export function CollectorDetail() {
   const r = useRestaurant();
   const { userId = '' } = useParams();
   const [params] = useSearchParams();
-  const navigate = useNavigate();
-  const { digits, dateTime } = useI18n();
+  const navigate = useNav();
+  const { dateTime } = useI18n();
   const range = rangeFromParams(params) ?? { key: 'today' as const, from: r.current_business_date, to: r.current_business_date };
   const q = useInfiniteQuery({
     queryKey: qk.report(r.id, 'payments', { userId, range }),
@@ -199,13 +199,13 @@ export function CollectorDetail() {
     <>
       <TopBar back titleNode={<L k="collector_payments" vars={{ name: params.get('name') ?? '' }} inline />} />
       <Page>
-        <Card className="mb-3 flex items-center justify-between"><span className="font-semibold"><L k="sales_collected" /></span><Money value={total} className="text-[24px] font-extrabold" /></Card>
+        <Card className="mb-3 flex items-center justify-between"><span className="font-semibold"><L k="sales_collected" /></span><Money value={total} className="text-[24px] font-bold" /></Card>
         {q.isLoading ? <LoadingList /> : q.error ? <ErrorState error={q.error} onRetry={q.refetch} /> : !rows.length ? <EmptyState icon={Receipt} title="empty_list" /> : (
           <Card className="py-1">
             {rows.map((p) => (
               <ListRow key={p.payment_id}
                 title={<span className={p.status === 'void' ? 'line-through opacity-60' : ''}><Money value={p.amount} /> · <MethodLabel method={p.method} /></span>}
-                subtitle={<>{dateTime(p.collected_at)} · <L k="bill_no" inline /> #{digits(String(p.bill_no))}{p.table_label ? <> · <L k="table_label_x" vars={{ label: p.table_label }} inline /></> : <> · <L k="source_direct" inline /></>}{p.kind === 'due_collection' && <> · <L k="sales_due_collections" inline /></>}</>}
+                subtitle={<>{dateTime(p.collected_at)} · <L k="bill_no" inline /> #{p.bill_no}{p.table_label ? <> · <L k="table_label_x" vars={{ label: p.table_label }} inline /></> : <> · <L k="source_direct" inline /></>}{p.kind === 'due_collection' && <> · <L k="sales_due_collections" inline /></>}</>}
                 onClick={() => navigate(`/owner/bills/${p.bill_id}`)} />
             ))}
           </Card>
@@ -220,7 +220,7 @@ export function CreatorDetail() {
   const r = useRestaurant();
   const { userId = '' } = useParams();
   const [params] = useSearchParams();
-  const navigate = useNavigate();
+  const navigate = useNav();
   const range = rangeFromParams(params) ?? { key: 'today' as const, from: r.current_business_date, to: r.current_business_date };
   const q = useQuery({
     queryKey: qk.report(r.id, 'creator', { userId, range }),
@@ -249,8 +249,8 @@ type Corrections = {
 
 export function CorrectionsPage() {
   const r = useRestaurant();
-  const navigate = useNavigate();
-  const { dateTime, digits } = useI18n();
+  const navigate = useNav();
+  const { dateTime } = useI18n();
   const [range, setRange] = useRange(r.current_business_date, 'last7');
   const q = useQuery({ queryKey: qk.report(r.id, 'corrections', range), queryFn: () => rpc<Corrections>('report_corrections', { p_restaurant_id: r.id, p_from: range.from, p_to: range.to }) });
   const served = q.data?.adjustments.filter((a) => a.stage === 'served') ?? [];
@@ -258,7 +258,7 @@ export function CorrectionsPage() {
   const adjRow = (a: Corrections['adjustments'][number]) => (
     <ListRow key={a.id}
       title={<><DataName bn={a.item_name_bn} en={a.item_name_en} /> <b className="ml-1">{a.previous_quantity} → {a.new_quantity}</b></>}
-      subtitle={<span className="flex flex-wrap items-center gap-1">#{digits(String(a.order_no))} · <L k="table_label_x" vars={{ label: a.table_label }} inline /> · <L k={`rsn_${a.reason}` as MessageKey} inline />{a.reason_note ? ` (${a.reason_note})` : ''} · {a.adjusted_by_name} · {dateTime(a.created_at)} <StageBadge stage={a.stage} />
+      subtitle={<span className="flex flex-wrap items-center gap-1">#{a.order_no} · <L k="table_label_x" vars={{ label: a.table_label }} inline /> · <L k={`rsn_${a.reason}` as MessageKey} inline />{a.reason_note ? ` (${a.reason_note})` : ''} · {a.adjusted_by_name} · {dateTime(a.created_at)} <StageBadge stage={a.stage} />
         {a.stage === 'served' && <span className="badge bg-surface-2"><L k={a.approval_method === 'owner_pin' ? 'approval_by_pin' : 'approval_none'} inline /></span>}</span>}
       right={<Money value={a.amount} className="font-semibold text-bad" />}
       onClick={a.bill_id ? () => navigate(`/owner/bills/${a.bill_id}`) : undefined} />
@@ -277,21 +277,21 @@ export function CorrectionsPage() {
             <SectionTitle k="voided_bills" />
             <Card className="py-1">
               {q.data!.voided_bills.length ? q.data!.voided_bills.map((b) => (
-                <ListRow key={b.bill_id} leading={<XCircle size={22} className="text-bad" aria-hidden />} title={<>#{digits(String(b.bill_no))} · <Money value={b.total_amount} /></>}
+                <ListRow key={b.bill_id} leading={<XCircle size={22} className="text-bad" aria-hidden />} title={<>#{b.bill_no} · <Money value={b.total_amount} /></>}
                   subtitle={<>{b.reason} · {b.voided_by_name} · {dateTime(b.voided_at)}</>} onClick={() => navigate(`/owner/bills/${b.bill_id}`)} />
               )) : <p className="py-3 text-ink-2"><L k="none" inline /></p>}
             </Card>
             <SectionTitle k="voided_payments" />
             <Card className="py-1">
               {q.data!.voided_payments.length ? q.data!.voided_payments.map((p) => (
-                <ListRow key={p.payment_id} leading={<Wrench size={22} className="text-warn" aria-hidden />} title={<><Money value={p.amount} /> · <MethodLabel method={p.method} /> · #{digits(String(p.bill_no))}</>}
+                <ListRow key={p.payment_id} leading={<Wrench size={22} className="text-warn" aria-hidden />} title={<><Money value={p.amount} /> · <MethodLabel method={p.method} /> · #{p.bill_no}</>}
                   subtitle={<>{p.reason} · {p.voided_by_name} · {dateTime(p.voided_at)} · <L k="collectors" inline />: {p.collected_by_name}</>} onClick={() => navigate(`/owner/bills/${p.bill_id}`)} />
               )) : <p className="py-3 text-ink-2"><L k="none" inline /></p>}
             </Card>
             <SectionTitle k="write_offs" />
             <Card className="py-1">
               {q.data!.write_offs.length ? q.data!.write_offs.map((w) => (
-                <ListRow key={w.due_id} leading={<Hourglass size={22} className="text-due" aria-hidden />} title={<><Money value={w.amount} /> · #{digits(String(w.bill_no))}</>}
+                <ListRow key={w.due_id} leading={<Hourglass size={22} className="text-due" aria-hidden />} title={<><Money value={w.amount} /> · #{w.bill_no}</>}
                   subtitle={<>{w.reason}{w.customer_name ? ` · ${w.customer_name}` : ''} · {w.written_off_by_name} · {dateTime(w.written_off_at)}</>} onClick={() => navigate(`/owner/bills/${w.bill_id}`)} />
               )) : <p className="py-3 text-ink-2"><L k="none" inline /></p>}
             </Card>

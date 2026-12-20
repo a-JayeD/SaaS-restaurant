@@ -795,7 +795,7 @@ PWA = Progressive Web App: website, কিন্তু phone এ app এর ম�
   5. Icon থেকে খোলো — address bar ছাড়া পুরো screen app।
   6. নিজের phone + password দিয়ে login।
   7. Notifications: এই version এ order "তৈরি" হলে app খোলা থাকা অবস্থায়
-     banner + শব্দ + (চাইলে) বাংলা voice আসে। App বন্ধ থাকলে background
+     banner আসে, phone কাঁপে (শব্দ নেই)। App বন্ধ থাকলে background
      push notification এখনো চালু নেই (planned) — তাই waiter রা service এর সময়
      app খোলা রাখবে। Kitchen tablet এ app screen চালু রাখে (wake lock)।
      Phone এর Settings → Apps → Chrome → Notifications বন্ধ থাকলেও app এর
@@ -827,7 +827,7 @@ CHAPTER 12 — DAILY RESTAURANT OPERATIONS
 
 সকালে (খোলার আগে)
   * সব phone/tablet চার্জ, Wi-Fi চালু, app login করা।
-  * Kitchen tablet এ app খোলা, sound চালু।
+  * Kitchen tablet এ app খোলা, সামনে রাখা (শব্দ নেই)।
   * Owner: শেষ হওয়া item এ "available" বন্ধ করো (QR menu তে "এখন নেই" দেখাবে)।
 
 একটা টেবিলের পুরো যাত্রা

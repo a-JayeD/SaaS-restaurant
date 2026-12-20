@@ -1,13 +1,11 @@
 // Storage helpers: public menu images (immutable, content-hashed) and private staff avatars (signed URLs).
 import { useQuery } from '@tanstack/react-query';
 import { env } from './env';
+import { isLibraryImage, menuImageUrl } from './image-url';
 import { supabase } from './supabase';
 import { toAppError } from './errors';
 
-export function publicImageUrl(path: string | null | undefined): string | null {
-  if (!path) return null;
-  return `${env.supabaseUrl}/storage/v1/object/public/menu-images/${path.split('/').map(encodeURIComponent).join('/')}`;
-}
+export const publicImageUrl = (path: string | null | undefined): string | null => menuImageUrl(env.supabaseUrl, path);
 
 export async function uploadPublic(path: string, blob: Blob): Promise<string> {
   const { error } = await supabase.storage.from('menu-images').upload(path, blob, {
@@ -20,7 +18,7 @@ export async function uploadPublic(path: string, blob: Blob): Promise<string> {
 }
 
 export async function removePublic(paths: Array<string | null | undefined>) {
-  const list = paths.filter(Boolean) as string[];
+  const list = paths.filter((p): p is string => !!p && !isLibraryImage(p));   // library photos are shared files
   if (!list.length) return;
   await supabase.storage.from('menu-images').remove(list).catch(() => undefined);   // best effort
 }

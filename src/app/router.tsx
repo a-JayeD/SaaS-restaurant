@@ -1,32 +1,17 @@
 // Route tree (SCREEN_MAP.md). Each experience is lazy-loaded; task-flow screens hide the bottom nav (handle.hideNav).
-import { lazy, Suspense, type ComponentType, type LazyExoticComponent } from 'react';
+import { Suspense, type ComponentType } from 'react';
 import { createBrowserRouter, Navigate, Outlet, type RouteObject } from 'react-router';
 import { RequireAuth, RequireWorkspace, RootRedirect, FullScreenSpinner } from './guards';
 import { ToastHost } from '@/components/toast';
+import {
+  account, admin, adminRestaurant, auth, kitchen, layouts, ownerBills, ownerHome, ownerLibrary, ownerMenu, ownerSales, ownerSettings, ownerStaff, ownerTables, page,
+  waiterBill, waiterOrder, waiterTables,
+} from './screens';
 
-function page<T>(loader: () => Promise<T>, name: keyof T): LazyExoticComponent<ComponentType<any>> {
-  return lazy(() => loader().then((m) => ({ default: m[name] as unknown as ComponentType<any> })));
-}
-const S = (C: LazyExoticComponent<ComponentType<any>>) => (
+const S = (C: ComponentType<any>) => (
   <Suspense fallback={<FullScreenSpinner />}><C /></Suspense>
 );
 
-const auth = () => import('@/experiences/auth/AuthPages');
-const more = () => import('@/experiences/shared/MorePage');
-const admin = () => import('@/experiences/admin/AdminPages');
-const adminRestaurant = () => import('@/experiences/admin/RestaurantPages');
-const ownerHome = () => import('@/experiences/owner/OwnerHome');
-const ownerSales = () => import('@/experiences/owner/SalesPages');
-const ownerBills = () => import('@/experiences/owner/BillPages');
-const ownerTables = () => import('@/experiences/owner/TablePages');
-const ownerMenu = () => import('@/experiences/owner/MenuPages');
-const ownerStaff = () => import('@/experiences/owner/StaffPages');
-const ownerSettings = () => import('@/experiences/owner/SettingsPages');
-const waiterTables = () => import('@/experiences/waiter/TablesPages');
-const waiterOrder = () => import('@/experiences/waiter/OrderPages');
-const waiterBill = () => import('@/experiences/waiter/BillFlowPages');
-const kitchen = () => import('@/experiences/kitchen/KitchenBoard');
-const layouts = () => import('./layouts');
 const NotFound = page(() => import('@/experiences/shared/NotFound'), 'NotFound');
 const AdminLayout = page(layouts, 'AdminLayout');
 const OwnerLayout = page(layouts, 'OwnerLayout');
@@ -64,7 +49,7 @@ const routes: RouteObject[] = [
           { path: 'restaurants/:id', element: S(page(adminRestaurant, 'RestaurantDetail')) },
           { path: 'fees', element: S(page(admin, 'FeesPage')) },
           { path: 'settings', element: S(page(admin, 'AdminSettings')) },
-          { path: 'more', element: S(page(more, 'MorePage')) },
+          { path: 'more', element: <Navigate to="/admin/settings" replace /> },
         ],
       },
 
@@ -81,14 +66,14 @@ const routes: RouteObject[] = [
           { path: 'bills/:billId/pay', element: S(page(ownerBills, 'OwnerSettlePage')), handle: hide },
           { path: 'receipts/:billId', element: S(page(ownerBills, 'OwnerReceiptPage')), handle: hide },
           { path: 'dues', element: S(page(ownerBills, 'DuesPage')) },
-          { path: 'dues/:dueId', element: S(page(ownerBills, 'DueDetailPage')) },
-          { path: 'direct-sale/new', element: S(page(ownerBills, 'DirectSalePage')), handle: hide },
+          { path: 'dues/:dueId', element: S(page(ownerBills, 'DueDetailPage')), handle: hide },
           { path: 'corrections', element: S(page(ownerSales, 'CorrectionsPage')) },
           { path: 'tables', element: S(page(ownerTables, 'OwnerTables')) },
           { path: 'tables/manage', element: S(page(ownerTables, 'ManageTables')) },
           { path: 'tables/:tableId', element: S(page(ownerTables, 'OwnerSession')) },
           { path: 'menu', element: S(page(ownerMenu, 'MenuPage')) },
-          { path: 'menu/categories/:id', element: S(page(ownerMenu, 'CategoryPage')) },
+          { path: 'menu/library', element: S(page(ownerLibrary, 'LibraryPage')), handle: hide },
+          { path: 'menu/categories/:id', element: S(page(ownerMenu, 'CategoryPage')), handle: hide },
           { path: 'menu/items/new', element: S(page(ownerMenu, 'ItemFormPage')), handle: hide },
           { path: 'menu/items/:itemId', element: S(page(ownerMenu, 'ItemFormPage')), handle: hide },
           { path: 'menu/archived', element: S(page(ownerMenu, 'ArchivedPage')) },
@@ -100,9 +85,9 @@ const routes: RouteObject[] = [
           { path: 'staff/:membershipId', element: S(page(ownerStaff, 'StaffDetail')) },
           { path: 'settings', element: S(page(ownerSettings, 'SettingsPage')) },
           { path: 'settings/pin', element: S(page(ownerSettings, 'PinPage')) },
-          { path: 'settings/presets', element: S(page(ownerSettings, 'PresetsPage')) },
-          { path: 'settings/branding', element: S(page(ownerSettings, 'BrandingPage')) },
-          { path: 'more', element: S(page(more, 'MorePage')) },
+          { path: 'settings/presets', element: S(page(ownerSettings, 'PresetsPage')), handle: hide },
+          { path: 'settings/branding', element: S(page(ownerSettings, 'BrandingPage')), handle: hide },
+          { path: 'more', element: <Navigate to="/owner/settings" replace /> },
         ],
       },
 
@@ -111,7 +96,7 @@ const routes: RouteObject[] = [
         element: <RequireWorkspace kind="restaurant" roles={['waiter']}>{S(WaiterLayout)}</RequireWorkspace>,
         children: [
           { index: true, element: S(page(waiterTables, 'WaiterTables')) },
-          { path: 'tables/:tableId', element: S(page(waiterTables, 'SessionScreen')) },
+          { path: 'tables/:tableId', element: S(page(waiterTables, 'SessionScreen')), handle: hide },
           { path: 'tables/:tableId/order', element: S(page(waiterOrder, 'MenuPicker')), handle: hide },
           { path: 'tables/:tableId/order/review', element: S(page(waiterOrder, 'OrderReview')), handle: hide },
           { path: 'tables/:tableId/order/sent', element: S(page(waiterOrder, 'OrderSent')), handle: hide },
@@ -122,7 +107,8 @@ const routes: RouteObject[] = [
           { path: 'bills/:billId/receipt', element: S(page(waiterBill, 'WaiterReceipt')), handle: hide },
           { path: 'ready', element: S(page(waiterTables, 'ReadyScreen')) },
           { path: 'orders', element: S(page(waiterTables, 'ActiveOrders')) },
-          { path: 'more', element: S(page(more, 'MorePage')) },
+          { path: 'settings', element: S(page(account, 'AccountPage')) },
+          { path: 'more', element: <Navigate to="/waiter/settings" replace /> },
         ],
       },
 
